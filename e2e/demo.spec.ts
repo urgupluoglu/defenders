@@ -1,0 +1,56 @@
+import { test, expect } from "@playwright/test";
+for (const touch of [false, true])
+  test(
+    "deployment and restart " + (touch ? "touch" : "mouse"),
+    async ({ browser, baseURL }) => {
+      const p = await browser.newPage({
+        baseURL,
+        hasTouch: touch,
+        viewport: touch
+          ? { width: 1024, height: 768 }
+          : { width: 1200, height: 760 },
+      });
+      const errors: string[] = [];
+      p.on("pageerror", (e) => {
+        errors.push(e.message);
+        console.log(e.message);
+      });
+      p.on("console", (m) => {
+        if (m.type() === "error") console.log(m.text().slice(0, 180));
+      });
+      await p.goto("/");
+      const press = (s: string) => (touch ? p.tap(s) : p.click(s));
+      await p.waitForSelector("#load", { state: "hidden", timeout: 20000 });
+      await press("#watch");
+      await press("#exitPreview");
+      await press("#begin");
+      await press("#cards button:first-child");
+      if (touch) await p.touchscreen.tap(512, 350);
+      else await p.mouse.click(600, 350);
+      await expect(p.locator("#gold")).toHaveText("240");
+      await press("#call");
+      await press("#pause");
+      const time = await p.innerText("#timer");
+      await p.waitForTimeout(1100);
+      expect(await p.innerText("#timer")).toBe(time);
+      await press("#resume");
+      await press("#pause");
+      await press("#retry");
+      await press("#begin");
+      await expect(p.locator("#gold")).toHaveText("300");
+      await press("#pause");
+      await p.route("**/report", (r) => r.fulfill({ status: 503 }));
+      await press("#shade .feedback");
+      await p.selectOption("[name=pace]", "right");
+      await p.selectOption("[name=focus]", "graphics");
+      await press("#sendReport");
+      await expect(p.locator("#reportStatus")).toContainText("Could not send");
+      expect(errors).toEqual([]);
+      await p.close();
+    },
+  );
+test("phone fallback", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.goto("/");
+  await expect(page.locator("#portable")).toBeVisible();
+});

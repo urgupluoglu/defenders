@@ -1,0 +1,46 @@
+export function bindPointer(
+  field: HTMLCanvasElement,
+  hint: HTMLElement,
+  pick: (x: number, y: number) => number,
+  touchPick: typeof pick,
+  title: (k: number) => string,
+  select: (k: number) => void,
+  setHover: (k: number) => void,
+  pan: (x: number, y: number) => void,
+) {
+  let last: number[] | null = null,
+    moved = false;
+  field.onpointerdown = (e) => {
+    setHover(pick(e.clientX, e.clientY));
+    last = [e.clientX, e.clientY];
+    moved = false;
+    field.setPointerCapture(e.pointerId);
+  };
+  field.onpointermove = (e) => {
+    let x = e.clientX,
+      y = e.clientY,
+      k = touchPick(x, y);
+    setHover(k);
+    hint.hidden = k < 0 || !!last || e.pointerType !== "mouse";
+    hint.style.left = Math.min(x + 12, innerWidth - 205) + "px";
+    hint.style.top = y + 16 + "px";
+    hint.textContent = title(k);
+    if (last) {
+      let dx = x - last[0],
+        dy = y - last[1];
+      if (Math.abs(dx) + Math.abs(dy) < 4 && !moved) return;
+      moved = true;
+      pan(dx, dy);
+      last = [x, y];
+    }
+  };
+  field.onpointerup = (e) => {
+    if (!moved) select(touchPick(e.clientX, e.clientY));
+    last = null;
+  };
+  field.onpointercancel = () => (last = null);
+  field.onpointerleave = () => {
+    setHover(-1);
+    hint.hidden = true;
+  };
+}

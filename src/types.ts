@@ -1,0 +1,87 @@
+export type Difficulty = "Easy" | "Normal" | "Hard";
+export interface Unit {
+  id: number;
+  x: number;
+  lane: number;
+  k: number;
+  hp: number;
+  max: number;
+  guard: number;
+  stop: number;
+  slow: number;
+  nextCast: number;
+  cast: number;
+  cd: number;
+  ready: number;
+  attack: number;
+  hit: number;
+  dead: number | null;
+  flash: number;
+  healed: number;
+  burst: number;
+  target: number;
+  targetLane: number;
+  stun: number;
+  walk: boolean;
+  volley: number;
+  arcs?: number[][];
+  aim?: Unit;
+}
+export function freshUnit(
+  id: number,
+  x: number,
+  lane: number,
+  k: number,
+  max: number,
+  cd: number,
+): Unit {
+  return {
+    id,
+    x,
+    lane,
+    k,
+    max,
+    cd,
+    hp: max,
+    guard: 0,
+    stop: 0,
+    slow: 0,
+    nextCast: 0,
+    cast: 0,
+    ready: 0,
+    attack: -100,
+    hit: -100,
+    dead: null,
+    flash: -100,
+    healed: -100,
+    burst: -100,
+    target: NaN,
+    targetLane: lane,
+    stun: 0,
+    walk: false,
+    volley: 0,
+  };
+}
+export interface Battle {
+  level: Difficulty;
+  speed: number;
+  stage: number;
+  score: number;
+  gold: number;
+  prep: number;
+  time: number;
+  paused: boolean;
+  end: string;
+  units: Unit[];
+  spent: Set<number>;
+  spawn: number;
+  kills: number;
+  cleared: number;
+  events: { lane: number; t: number }[];
+  clock: number;
+  deploy(id: number, k: number): boolean;
+  sell(u: Unit): boolean;
+  call(): void;
+  activate(d?: Unit): boolean;
+  tick(): void;
+}

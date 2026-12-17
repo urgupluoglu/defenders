@@ -2,7 +2,7 @@
 
 [Play the five-minute demo](https://defenders-briar-glen.pages.dev/)
 
-![Briar Glen combat preview](preview.jpg)
+![Briar Glen combat preview](public/preview.jpg)
 
 A personal browser game by Yusuf Urgupluoglu. Hold six lanes against the Orc Warlord with eight defenders. Play on a desktop or landscape tablet using a current browser with WebGL 2.
 
@@ -12,9 +12,13 @@ Pick a defender and an open tile. Start with lanes 2, 4 and 6. Gold arrives over
 
 ## Development
 
-Serve this directory over HTTP using python -m http.server 8080 and visit http://localhost:8080. No build step or external runtime downloads are needed. Game logic, rendering and audio are in game.js. The packed character meshes and motion data are in assets.js. The launch screen and mobile fallback are in index.html and launch.js.
+Use Node 22.14 and npm. Run `npm ci`, then `npx playwright install chromium` on Linux or macOS. Windows uses installed Edge. Run `npm run dev` for local development or `npm run check` for Vitest, strict TypeScript, Vite and Playwright. Run `npm run preview` after building.
 
-Deploy the root files directly to Cloudflare Pages. The optional report endpoint requires a Workers KV binding named REPORTS and the supplied _routes.json. A plain static server supports gameplay without online reports.
+React renders the menu, deck, HUD markup and feedback dialog. The TypeScript controller updates combat HUD elements directly. Babylon.js renders the battlefield. Combat runs independently at 30 ticks per second. See [measurements and replays](BASELINE.md).
+
+Run `npm run bake` to regenerate the packed 15 models and motions from the five CC0 files in tools/sources. The originals come from [KayKit Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf). Portraits are static release artwork. The packed file is committed for immediate play.
+
+Pull requests build a downloadable static preview with the reporting worker excluded. Use a separate preview site without production bindings. After review only, publish dist/ to Cloudflare Pages with the REPORTS KV binding for optional online reports. Keep the prior Pages deployment for rollback.
 
 ## Data
 
@@ -23,5 +27,6 @@ Scores stay in the browser. The optional statistics checkbox sends difficulty, o
 ## Credits
 
 - Character models, equipment and motion adapted from [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) by Kay Lousberg, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Custom enemy heads, armor and equipment were added for Defenders.
-- [Babylon.js](https://github.com/BabylonJS/Babylon.js) 8.31.0, copyright Babylon.js contributors, distributed under the [Apache License 2.0](Apache-2.0.txt).
+- [Babylon.js](https://github.com/BabylonJS/Babylon.js) 8.31.0, copyright Babylon.js contributors, distributed under the [Apache License 2.0](public/Apache-2.0.txt).
 - The scenery, sound and music are generated in the browser.
+

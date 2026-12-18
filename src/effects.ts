@@ -13,7 +13,7 @@ export function paintBattle(
     zoom: number;
     sceneTime: number;
     preview: boolean;
-    less: HTMLInputElement;
+    less: boolean;
   },
 ) {
   const { choice, selected, hover, zoom, sceneTime, preview, less } = view;
@@ -99,7 +99,7 @@ export function paintBattle(
     ctx.restore();
   }
   function sparks(p: Point, c: string, t: number, n = 15) {
-    if (less.checked) return;
+    if (less) return;
     if (t < 0 || t >= 1) return;
     ctx.save();
     ctx.globalAlpha = 1 - t;
@@ -137,7 +137,7 @@ export function paintBattle(
     }
   }
   function fx() {
-    if (less.checked) {
+    if (less) {
       ctx.save();
       ctx.globalAlpha = 0.48;
     }
@@ -281,7 +281,7 @@ export function paintBattle(
       if (t < 0 || t > 1) continue;
       ctx.save();
       ctx.globalAlpha = Math.min(1, (1 - t) * 2);
-      for (let j = 0; j < 68; j++) {
+      for (let j = 0; j < 68; j += less ? 3 : 1) {
         let x = -5.4 + j * 0.153;
         if (x > t * 29 - 5) break;
         let a = Math.sin(j * 31 + t * 14);
@@ -380,7 +380,7 @@ export function paintBattle(
       }
     }
     fx();
-    if (less.checked) ctx.restore();
+    if (less) ctx.restore();
   }
 
   paint();

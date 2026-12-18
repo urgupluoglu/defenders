@@ -1,14 +1,16 @@
+import { graphicsMode } from "./graphics";
 import { bindPointer } from "./input";
 import { paintBattle } from "./effects";
 
-import type * as Bjs from "babylonjs";
+import * as B from "./engine";
+import { templates, loadAll, loadModel } from "./models";
+import { schedule } from "./config";
 import type { controls } from "./boot";
 import { roles, stats, sideRange, powers, traits, how } from "./config";
 import { battle } from "./battle";
 import { previewScene, stagePreview } from "./preview";
 import { createAudio } from "./audio";
 import type { Difficulty, Unit } from "./types";
-declare const BABYLON: typeof Bjs, data: string[], motion: string[];
 export async function run(
   ui: ReturnType<typeof controls>,
   report: (data: object) => Promise<Response>,
@@ -55,9 +57,8 @@ export async function run(
   const sound = createAudio(),
     audioStart = () => sound.set(audioOn.checked);
   audioOn.onchange = audioStart;
-  const B = BABYLON,
-    V = B.Vector3,
-    engine = new B.Engine(field, true, { preserveDrawingBuffer: true }),
+  const V = B.Vector3,
+    engine = new B.Engine(field, true, { preserveDrawingBuffer: false }),
     scene = new B.Scene(engine);
   scene.useRightHandedSystem = true;
   const camera = new B.FreeCamera("camera", new V(0, 20, 20), scene);
@@ -96,7 +97,7 @@ export async function run(
     obj.isPickable = false;
     return obj;
   }
-  function face(col: number, ...vs: Bjs.Vector3[]) {
+  function face(col: number, ...vs: B.Vector3[]) {
     let off = P.length / 3,
       normal = V.Cross(
         vs[1].subtract(vs[0]),
@@ -122,8 +123,8 @@ export async function run(
     t = 1,
     a = 0,
   ) {
-    let u: Bjs.Vector3[] = [],
-      l: Bjs.Vector3[] = [];
+    let u: B.Vector3[] = [],
+      l: B.Vector3[] = [];
     for (let j = 0; j < k; j++) {
       let ang = ((j + 0.5) * Math.PI * 2) / k,
         dx = Math.sin(ang) * r * (k === 4 ? 0.7071 : 0.5),
@@ -286,7 +287,7 @@ export async function run(
       0x694237,
     );
   }
-  solid(0, -0.31, 0, 65, 0.24, 55, 0x82aa4f);
+
   for (let i = 0; i < 600; i++) {
     let x = rand() * 32 - 16,
       z = rand() * 24 - 12;
@@ -294,6 +295,12 @@ export async function run(
     if (Math.abs(z) > 6 || x < -9 || x > 8) pine(x, z, 0.55 + rand() * 1.34);
     else disk(x, -0.064, z, 1.6, 1.4, 0x91b955);
   }
+  const forest = mesh("outer forest", P, C, I, N);
+  P = [];
+  C = [];
+  I = [];
+  N = [];
+  solid(0, -0.31, 0, 65, 0.24, 55, 0x82aa4f);
   for (let i = -16; i <= 16; i++) {
     let x = i * 0.67;
     for (let d of [-1, 1])
@@ -373,7 +380,7 @@ export async function run(
     }
   }
   solid(0, -0.061, 0, 10.12, 0.061, 6.1, 0x536e3c);
-  let tiles: Bjs.Vector3[] = [];
+  let tiles: B.Vector3[] = [];
   for (let j = 0; j < 6; j++)
     for (let i = 0; i < 10; i++) {
       let x = i - 4.5,
@@ -392,24 +399,6 @@ export async function run(
       tiles.push(new V(x, 0.05, z));
     }
   mesh("Briar Glen", P, C, I, N);
-  let models = data.map((b) => {
-    let a = Uint8Array.from(atob(b), (c) => c.charCodeAt(0)),
-      dv = new DataView(a.buffer),
-      ptr = 0,
-      get = () => dv.getInt16((ptr += 2) - 2, true),
-      count = get(),
-      p: number[] = [],
-      to: number[] = [],
-      colors: number[] = [],
-      ix: number[] = [];
-    for (let j = 0; j < count; j++) {
-      for (let t of [p, to]) for (let f = 0; f < 3; f++) t.push(get() / 5000);
-      for (let f = 0; f < 3; f++) colors.push(a[ptr++] / 255);
-      colors.push(1);
-    }
-    while (ptr < a.length) ix.push(get() & 65535);
-    return { p, to, colors, ix };
-  });
   let focus = new V(-1.08, 0, 0),
     angle = -0.646,
     elev = 0.524,
@@ -438,16 +427,12 @@ export async function run(
     camera.getProjectionMatrix(true);
     scene.updateTransformMatrix(true);
   }
-  function place(o: Bjs.Mesh, k: number, x = 0, z = 0) {
+  function place(o: B.Mesh, k: number, x = 0, z = 0) {
     o.position.copyFrom(tiles[k]);
     o.position.x += x;
     o.position.z += z;
   }
-  let marker = B.MeshBuilder.CreateGround(
-    "cell",
-    { width: 0.98, height: 0.97 },
-    scene,
-  );
+  let marker = B.CreateGround("cell", { width: 0.98, height: 0.97 }, scene);
   marker.isPickable = false;
   let tint = new B.StandardMaterial("gold", scene);
   tint.emissiveColor = new B.Color3(1, 0.66, 0.05);
@@ -485,49 +470,10 @@ export async function run(
     choice = -1,
     confirming = false,
     visuals = new Map<Unit, ReturnType<typeof createBody>>(),
-    templates: Record<
-      number,
-      {
-        p: number[];
-        colors: number[];
-        ix: number[];
-        sz: number;
-        indices: Float32Array;
-        weights: Float32Array;
-        frames: Float32Array;
-      }
-    > = {},
     ctx = bar.getContext("2d")!;
   let preview = false,
     sceneTime = 0,
     celebrate = 0;
-  for (let id = 0; id < 15; id++) {
-    let bytes = new Uint8Array(
-      await new Response(
-        new Blob([Uint8Array.from(atob(motion[id]), (c) => c.charCodeAt(0))])
-          .stream()
-          .pipeThrough(new DecompressionStream("gzip")),
-      ).arrayBuffer(),
-    );
-    let { p, colors, ix } = models[id],
-      n = p.length / 3,
-      sz = bytes[0] * 12;
-    templates[id] = {
-      p,
-      colors,
-      ix,
-      sz,
-      indices: Float32Array.from(bytes.subarray(2, 2 + n * 4)),
-      weights: Float32Array.from(
-        bytes.subarray(2 + n * 4, 2 + n * 8),
-        (x) => x / 255,
-      ),
-      frames: Float32Array.from(
-        new Int16Array(bytes.buffer, 2 + n * 8),
-        (x) => x / 4096,
-      ),
-    };
-  }
   B.Effect.ShadersStore.heroVertexShader = `
 precision highp float;
 attribute vec3 position, normal;
@@ -558,22 +504,35 @@ vec3 base=mix(vec3(dot(tint,vec3(.3,.58,.12))),tint,1.21);
 vec3 c=base*(vec3(.65,.68,.78)+vec3(.57,.51,.39)*key)+glint*.21+rim*vec3(.115,.12,.105)+flash;
 gl_FragColor=vec4(c,1.);
 }`;
+  const originals = new Map<number, B.Mesh>();
+  const shadowBase = B.CreateGround(
+    "shade",
+    { width: 1.05, height: 0.82 },
+    scene,
+  );
+  shadowBase.isPickable = false;
+  shadowBase.setEnabled(false);
   function createBody(u: Unit) {
-    let { p, colors, ix, weights, indices } = templates[u.id],
-      body = mesh("unit", p, colors, ix);
-    body.setVerticesData("joints", indices, false, 4);
-    body.setVerticesData("weights", weights, false, 4);
+    let source = originals.get(u.id);
+    if (!source) {
+      const { p, colors, ix, weights, indices } = templates[u.id];
+      source = mesh("template", p, colors, ix);
+      source.setVerticesData("joints", indices, false, 4);
+      source.setVerticesData("weights", weights, false, 4);
+      source.setEnabled(false);
+      originals.set(u.id, source);
+    }
+    const body = source.clone("unit", null, true);
+    body.setEnabled(true);
+    // Each unit animates independently and owns its bone uniforms.
     let mat = new B.ShaderMaterial("enamel", scene, "hero", {
       attributes: ["position", "normal", "color", "joints", "weights"],
       uniforms: ["world", "worldViewProjection", "bones", "eyeDir", "flash"],
     });
     mat.backFaceCulling = false;
     body.material = mat;
-    let shadow = B.MeshBuilder.CreateGround(
-      "shade",
-      { width: 1.05, height: 0.82 },
-      scene,
-    );
+    const shadow = shadowBase.clone("shadow", null, true);
+    shadow.setEnabled(!graphics.low);
     shadow.material = dark;
     shadow.isPickable = false;
     return {
@@ -644,7 +603,7 @@ gl_FragColor=vec4(c,1.);
     for (let i = 0; i < sz; i++)
       pose[i] +=
         (frames[a + i] * (1 - q) + frames[b + i] * q - pose[i]) * blend;
-    (body.material as Bjs.ShaderMaterial)
+    (body.material as B.ShaderMaterial)
       .setArray4("bones", pose)
       .setVector3("eyeDir", camera.position.subtract(focus).normalize())
       .setVector3(
@@ -688,10 +647,12 @@ gl_FragColor=vec4(c,1.);
       choice = -1;
     } else if (k >= 0 && choice >= 0) {
       if (!game.deploy(choice, k)) {
-        msg.textContent =
+        update(
+          msg,
           game.gold < stats[choice][1]
             ? "Not enough gold."
-            : "That cell is blocked.";
+            : "That cell is blocked.",
+        );
         return;
       }
       classes |= 1 << choice;
@@ -744,6 +705,9 @@ gl_FragColor=vec4(c,1.);
     } else errorUntil = game.time + 45;
     sync();
   };
+  function update(el: HTMLElement, value: string) {
+    if (el.textContent !== value) el.textContent = value;
+  }
   function sync() {
     let d = unitAt(selected);
     marker.setEnabled(selected >= 0);
@@ -754,40 +718,50 @@ gl_FragColor=vec4(c,1.);
     buttons.forEach((b, i) => b.classList.toggle("active", i === choice));
     ability.hidden = sell.hidden = !d;
     if (d) {
-      label.textContent =
+      update(
+        label,
         roles[d.id] +
-        " · " +
-        Math.ceil(d.hp) +
-        " HP · Range " +
-        stats[d.id][4] +
-        (sideRange[d.id] ? "/" + sideRange[d.id] : "");
+          " · " +
+          Math.ceil(d.hp) +
+          " HP · Range " +
+          stats[d.id][4] +
+          (sideRange[d.id] ? "/" + sideRange[d.id] : ""),
+      );
       let wait = Math.max(0, Math.ceil((d.cd - game.time) / 30));
       ability.disabled = wait > 0;
-      ability.textContent = powers[d.id] + (wait ? " · " + wait + "s" : "");
-      msg.textContent =
+      update(ability, powers[d.id] + (wait ? " · " + wait + "s" : ""));
+      update(
+        msg,
         game.time < errorUntil
           ? "No valid target in range"
           : how[d.id] +
-            ([4, 5].includes(d.id)
-              ? " · Blue 75% damage"
-              : d.id === 7
-                ? " · Full healing"
-                : "");
-      sell.textContent =
-        (confirming ? "Confirm +" : "Remove +") + stats[d.id][1] / 2;
+              ([4, 5].includes(d.id)
+                ? " · Blue 75% damage"
+                : d.id === 7
+                  ? " · Full healing"
+                  : ""),
+      );
+      update(
+        sell,
+        (confirming ? "Confirm +" : "Remove +") + stats[d.id][1] / 2,
+      );
     } else {
-      label.textContent =
+      update(
+        label,
         choice >= 0
           ? roles[choice] + " · Range " + stats[choice][4]
           : game.prep
             ? "Protect lanes 2, 4 and 6"
-            : "Hold the village";
-      msg.textContent =
+            : "Hold the village",
+      );
+      update(
+        msg,
         choice >= 0
           ? traits[choice] + ". Tap a cell."
           : game.prep
             ? "Choose a portrait, then tap a cell."
-            : "Each gate stops one breach.";
+            : "Each gate stops one breach.",
+      );
     }
   }
   skipGuide.onclick = () => (guide = false);
@@ -854,9 +828,17 @@ gl_FragColor=vec4(c,1.);
     shade.hidden = true;
     welcome.hidden = false;
   };
-  document.onvisibilitychange = () => {
-    if (!startMenu && document.hidden) pause.click();
-  };
+  function suspendGame() {
+    sound.set(false);
+    if (!startMenu && !game.paused) pause.click();
+  }
+  function restoreAudio() {
+    if (!document.hidden && (preview || !startMenu)) audioStart();
+  }
+  document.addEventListener("freeze", suspendGame);
+  document.addEventListener("resume", restoreAudio);
+  document.onvisibilitychange = () =>
+    document.hidden ? suspendGame() : restoreAudio();
   onkeydown = (e) => {
     if (preview && e.key === "Escape") exitPreview.click();
     else if (!startMenu && e.key === "Escape")
@@ -877,55 +859,65 @@ gl_FragColor=vec4(c,1.);
     let secs = game.prep
       ? Math.ceil(game.prep / 30)
       : Math.ceil((9000 - game.time) / 30);
-    timer.textContent =
-      Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
-    phase.textContent = game.prep
-      ? "Prepare"
-      : "Wave " + (game.stage + 1) + " / 6";
-    wave.textContent = game.prep ? "1.10×" : game.speed.toFixed(2) + "×";
-    gold.textContent = String(game.gold);
-    call.hidden = !game.prep;
-    buttons.forEach((b, i) => (b.disabled = game.gold < stats[i][1]));
+    update(
+      timer,
+      Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"),
+    );
+    update(phase, game.prep ? "Prepare" : "Wave " + (game.stage + 1) + " / 6");
+    update(wave, game.prep ? "1.10×" : game.speed.toFixed(2) + "×");
+    update(gold, String(game.gold));
+    if (call.hidden !== !game.prep) call.hidden = !game.prep;
+    buttons.forEach((b, i) => {
+      const disabled = game.gold < stats[i][1];
+      if (b.disabled !== disabled) b.disabled = disabled;
+    });
     let allies = game.units.filter((u) => u.id < 8 && u.hp);
-    lesson.hidden =
+    const hideLesson =
       !guide ||
       used ||
       game.time > 1800 ||
       startMenu ||
       game.paused ||
       !!game.end;
-    lessonText.textContent = game.prep
-      ? choice >= 0
-        ? "Tap a highlighted lane to deploy."
-        : allies.length < 3
-          ? "Try Archers in lanes 2 and 4, then a Swordsman in lane 6."
-          : "Call the first wave or wait for the countdown."
-      : allies.some((u) => u.cd <= game.time)
-        ? "Select a ✦ defender and tap its ability when a target is in range."
-        : "Abilities charge for 10 seconds during combat.";
+    if (lesson.hidden !== hideLesson) lesson.hidden = hideLesson;
+    update(
+      lessonText,
+      game.prep
+        ? choice >= 0
+          ? "Tap a highlighted lane to deploy."
+          : allies.length < 3
+            ? "Try Archers in lanes 2 and 4, then a Swordsman in lane 6."
+            : "Call the first wave or wait for the countdown."
+        : allies.some((u) => u.cd <= game.time)
+          ? "Select a ✦ defender and tap its ability when a target is in range."
+          : "Abilities charge for 10 seconds during combat.",
+    );
     if (selected >= 0 && !sell.hidden) sync();
     if (selected < 0 && game.time === 1) sync();
 
     let boss = game.units.find((u) => u.id === 14 && u.hp);
-    threat.textContent = game.prep
-      ? "8 goblins · Lanes 2, 4, 6"
-      : boss
-        ? "Orc Warlord · " +
-          Math.ceil(boss.hp) +
-          " HP · Lane 4 · Resists arrows"
-        : game.stage === 4
-          ? "Lane 4 boss resists arrows · Use magic"
-          : game.stage === 5
-            ? "Clear remaining enemies"
-            : game.cleared +
-              " / 73 cleared · " +
-              [
-                "Goblins",
-                "Orc reinforcements",
-                "Enemy archers",
-                "Troll shamans",
-                "Trolls",
-              ][game.stage];
+    update(
+      threat,
+      game.prep
+        ? "8 goblins · Lanes 2, 4, 6"
+        : boss
+          ? "Orc Warlord · " +
+            Math.ceil(boss.hp) +
+            " HP · Lane 4 · Resists arrows"
+          : game.stage === 4
+            ? "Lane 4 boss resists arrows · Use magic"
+            : game.stage === 5
+              ? "Clear remaining enemies"
+              : game.cleared +
+                " / 73 cleared · " +
+                [
+                  "Goblins",
+                  "Orc reinforcements",
+                  "Enemy archers",
+                  "Troll shamans",
+                  "Trolls",
+                ][game.stage],
+    );
     if (
       game.end &&
       shade.hidden &&
@@ -934,7 +926,18 @@ gl_FragColor=vec4(c,1.);
       modal();
   }
 
-  watch.onclick = () => {
+  watch.onclick = async () => {
+    watch.disabled = begin.disabled = true;
+    watch.textContent = "Loading combat preview…";
+    try {
+      await loadAll();
+      watch.textContent = "Watch combat preview";
+    } catch {
+      watch.textContent = "Retry combat preview";
+      return;
+    } finally {
+      watch.disabled = begin.disabled = false;
+    }
     audioStart();
     preview = true;
     welcome.hidden = true;
@@ -998,6 +1001,15 @@ gl_FragColor=vec4(c,1.);
     fit();
   };
 
+  const graphics = graphicsMode(
+    document.querySelector<HTMLSelectElement>("#graphics")!,
+    (low) => {
+      engine.setHardwareScalingLevel(low ? 1.4 : 1);
+      forest.setEnabled(!low);
+      for (const v of visuals.values()) v.shadow.setEnabled(!low);
+      fit();
+    },
+  );
   window.onresize = () => {
     engine.resize();
     bar.width = innerWidth;
@@ -1007,8 +1019,33 @@ gl_FragColor=vec4(c,1.);
   window.onresize(new UIEvent("resize"));
   sync();
   let accum = 0;
+  // Load each enemy 20 seconds before its first appearance. Never simulate an invisible enemy.
+  const upcoming = new Map<number, number>();
+  for (const [second, , id] of schedule)
+    if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
+  let retryAt = 0;
+  function ready() {
+    let blocked = false;
+    for (const [id, tick] of upcoming) {
+      if (templates[id] || game.time < tick - 600) continue;
+      if (performance.now() >= retryAt)
+        void loadModel(id).catch(() => {
+          retryAt = performance.now() + 2000;
+        });
+      if (game.time + Math.max(1, Math.floor(accum)) > tick) blocked = true;
+    }
+    return !blocked;
+  }
   engine.runRenderLoop(() => {
+    if (document.hidden) return;
+    if (!game.paused && !game.end) graphics.sample(engine.getDeltaTime());
     accum += Math.min(0.5, engine.getDeltaTime() / 1000) * 30;
+    if (!preview && !startMenu && !game.paused && !ready()) {
+      accum = 0;
+      load.hidden = false;
+      update(load, "Waiting for reinforcements… Retrying download.");
+      return;
+    }
     while (accum >= 1) {
       if (preview) {
         if (game.time >= 660) game = previewScene();
@@ -1037,9 +1074,12 @@ gl_FragColor=vec4(c,1.);
       zoom,
       sceneTime,
       preview,
-      less,
+      less: less.checked || graphics.low,
     });
     hud();
-    load.hidden = true;
+    if (!load.hidden) {
+      load.hidden = true;
+      if (startMenu && !preview) welcome.hidden = false;
+    }
   });
 }

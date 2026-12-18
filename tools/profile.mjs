@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "defenders-"));
-const hook = `window.sampleGame=()=>game;window.draws=()=>engine._drawCalls.current;
+const hook = `window.stats9={cpu:[],gpu:[]};let stamp=0;engine.captureGPUFrameTime?.(true);scene.onBeforeRenderObservable.add(()=>stamp=performance.now());scene.onAfterRenderObservable.add(()=>{stats9.cpu.push(performance.now()-stamp);const ns=engine.getGPUFrameTimeCounter?.()?.current;if(ns)stats9.gpu.push(ns/1e6)});window.allModels=async()=>{if(typeof loadAll==="function")await loadAll()};window.sampleGame=()=>game;window.draws=()=>engine._drawCalls.current;
 `;
 await build({
   logLevel: "error",
@@ -68,8 +68,18 @@ try {
         viewport: { width: 1200, height: 760 },
       });
       p.on("pageerror", (e) => console.error(e.message));
+      const cdp = await p.context().newCDPSession(p);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 50,
+        downloadThroughput: 3750000,
+        uploadThroughput: 3750000,
+      });
       await p.goto("http://127.0.0.1:" + server.address().port);
       await p.waitForSelector("#load", { state: "hidden" });
+      if (process.env.GRAPHICS)
+        await p.selectOption("#graphics", process.env.GRAPHICS);
       console.log(
         root === temp ? "candidate" : "release",
         await p.evaluate(() => {
@@ -83,6 +93,15 @@ try {
           }
           if (sampleGame().gold !== 200) throw Error("Placement failed");
           return {
+            waterfall: performance
+              .getEntriesByType("resource")
+              .filter((e) => e.transferSize > 100000)
+              .map((e) => [
+                e.name.split("/").pop(),
+                Math.round(e.startTime),
+                Math.round(e.duration),
+                e.transferSize,
+              ]),
             ms: Math.round(performance.now()),
             bytes: [
               ...performance.getEntriesByType("resource"),
@@ -91,7 +110,17 @@ try {
           };
         }),
       );
-      for (const scene of ["opening", "crowd", "boss"]) {
+      await cdp.send("Network.emulateNetworkConditions", {
+        offline: false,
+        latency: 0,
+        downloadThroughput: -1,
+        uploadThroughput: -1,
+      });
+      await p.evaluate(async () => {
+        await window.allModels?.();
+      });
+
+      for (const scene of ["opening", "crowd", "boss", "stress"]) {
         console.log(
           scene,
           await p.evaluate(async (scene) => {
@@ -103,15 +132,28 @@ try {
             } else {
               g.units = [];
               g.gold = 9999;
+              if (scene === "stress")
+                g.tick = () => {
+                  g.time++;
+                  g.clock++;
+                };
               g.spawn = 73;
               g.time = scene === "boss" ? 7250 : 6300;
-              for (let k = 0; k < (scene === "boss" ? 8 : 28); k++)
+              for (
+                let k = 0;
+                k < (scene === "boss" ? 8 : scene === "stress" ? 60 : 28);
+                k++
+              )
                 g.deploy(k % 8, 10 * (k % 6) + Math.floor(k / 6));
-              for (let k = 0; k < (scene === "boss" ? 6 : 20); k++)
+              for (
+                let k = 0;
+                k < (scene === "boss" ? 6 : scene === "stress" ? 30 : 20);
+                k++
+              )
                 g.units.push({
                   ...g.units[0],
                   id: scene === "boss" && !k ? 14 : 8 + (k % 6),
-                  x: 2 + Math.floor(k / 6) * 0.8,
+                  x: (scene === "stress" ? 5 : 2) + Math.floor(k / 6) * 0.8,
                   lane: k ? k % 6 : 3,
                   k: -1,
                   hp: 3000,
@@ -130,7 +172,14 @@ try {
               previous = draws(),
               times = [],
               calls = [];
-            for (let i = 0; i < 40; i++) {
+            stats9.cpu = [];
+            stats9.gpu = [];
+            const start = t;
+            for (
+              let i = 0;
+              scene === "stress" ? t - start < 60000 : i < 90;
+              i++
+            ) {
               const now = await frame();
               times.push(now - t);
               t = now;
@@ -139,7 +188,21 @@ try {
             }
             times.sort((a, b) => a - b);
             calls.sort((a, b) => a - b);
-            return [times[19], times[37], calls[19]].map(Math.round);
+            const q = (a, p = 0.5) =>
+              a.length
+                ? +a
+                    .sort((x, y) => x - y)
+                    [Math.ceil(a.length * p) - 1].toFixed(2)
+                : null;
+            return [
+              times.length,
+              q(times),
+              q(times, 0.95),
+              q(calls),
+              q(stats9.cpu),
+              q(stats9.gpu),
+              g.units.length,
+            ];
           }, scene),
         );
       }
@@ -156,6 +219,11 @@ try {
           }
           return performance.memory.usedJSHeapSize;
         }),
+      );
+      await cdp.send("HeapProfiler.collectGarbage");
+      console.log(
+        "post-GC heap",
+        (await cdp.send("Runtime.getHeapUsage")).usedSize,
       );
       await p.close();
     } finally {

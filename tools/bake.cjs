@@ -39,14 +39,7 @@ async function bake() {
       motion.filter(Boolean).length !== 15
     )
       throw Error("Missing models");
-    fs.writeFileSync(
-      "public/characters.js",
-      "const data=" +
-        JSON.stringify(data) +
-        ",motion=" +
-        JSON.stringify(motion) +
-        ";\n",
-    );
+    require("./pack.cjs")(data, motion);
   } finally {
     await browser.close();
   }

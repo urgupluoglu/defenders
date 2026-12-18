@@ -79,7 +79,7 @@ function App() {
       <button id="exitPreview">← Back to menu</button>
       <main id="portable" hidden>
         <h1>Defenders</h1>
-        <img src="preview.jpg" alt="The battle for Briar Glen" />
+        <img loading="lazy" src="preview.jpg" alt="The battle for Briar Glen" />
         <p id="deviceMessage">
           Play on a desktop or landscape tablet. You have five minutes to save
           Briar Glen.
@@ -95,7 +95,7 @@ createRoot(document.getElementById("root")!).render(<App />);
 
 function Menu() {
   return (
-    <div id="welcome">
+    <div id="welcome" hidden>
       <section>
         <small>Defenders · Five-minute demo</small>
         <b>Briar Glen</b>
@@ -103,6 +103,14 @@ function Menu() {
           Defend six lanes. Each dragon gate stops one breach. Defeat the Orc
           Warlord and clear the field before time runs out.
         </p>
+        <label>
+          Graphics{" "}
+          <select id="graphics">
+            <option>Auto</option>
+            <option>Quality</option>
+            <option>Performance</option>
+          </select>
+        </label>
         <label>
           Difficulty{" "}
           <select id="difficulty" defaultValue="Normal">

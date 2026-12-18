@@ -1,3 +1,4 @@
+import { loadOpening } from "./models";
 import { report } from "./reporting";
 export function controls() {
   return {
@@ -71,15 +72,8 @@ export async function boot() {
     );
 
   try {
-    for (const src of ["/babylon.js", "/characters.js"])
-      await new Promise<void>((ok, fail) => {
-        const s = document.createElement("script");
-        s.src = src;
-        s.onload = () => ok();
-        s.onerror = fail;
-        document.head.append(s);
-      });
-    await (await import("./renderer")).run(controls(), report);
+    const [renderer] = await Promise.all([import("./renderer"), loadOpening()]);
+    await renderer.run(controls(), report);
   } catch (e) {
     console.error(e);
     fallback(

@@ -54,3 +54,94 @@ test("phone fallback", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#portable")).toBeVisible();
 });
+test("graphics preserve picking and load preview on demand", async ({
+  page,
+}) => {
+  const models = new Set<string>();
+  page.on("request", (req) => {
+    if (req.url().endsWith(".bin")) models.add(req.url());
+  });
+  await page.goto("/");
+  await page.waitForSelector("#load", { state: "hidden" });
+  expect(models.size).toBe(9);
+  const cells: string[] = [];
+  for (const mode of ["Quality", "Performance"]) {
+    await page.selectOption("#graphics", mode);
+    await page.click("#watch");
+    await page.waitForSelector("#exitPreview");
+    expect(models.size).toBe(15);
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: "test-results/" + mode + ".jpg" });
+    await page.click("#exitPreview");
+    await page.click("#begin");
+    await page.mouse.move(555, 366);
+    cells.push(await page.innerText("#hint"));
+    const width = Number(await page.locator("#field").getAttribute("width"));
+    expect(width < 1200).toBe(mode === "Performance");
+    await page.click("#pause");
+    await page.click("#retry");
+  }
+  expect(cells[0]).toMatch(/Lane/);
+  expect(cells[1]).toBe(cells[0]);
+});
+test("simulated background lifecycle suspends audio and preserves controls", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Native = window.AudioContext;
+    window.AudioContext = class extends Native {
+      constructor() {
+        super();
+        this.onstatechange = () => (document.body.dataset.audio = this.state);
+      }
+    };
+  });
+  await page.goto("/");
+  await page.waitForSelector("#load", { state: "hidden" });
+  await page.check("#audioOn");
+  await page.click("#begin");
+  await expect(page.locator("body")).toHaveAttribute("data-audio", "running");
+  const session = await page.context().newCDPSession(page);
+  const heap = async () => {
+    await session.send("HeapProfiler.collectGarbage");
+    return (await session.send("Runtime.getHeapUsage")).usedSize;
+  };
+  const before = await heap();
+  const visibility = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        value: hidden,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  await visibility(true);
+  await expect(page.locator("body")).toHaveAttribute("data-audio", "suspended");
+  await visibility(false);
+  await expect(page.locator("#resume")).toBeVisible();
+  await expect(page.locator("#result")).toHaveText("Paused");
+  await page.click("#resume");
+  await expect(page.locator("body")).toHaveAttribute("data-audio", "running");
+  await page.click("#cards button:first-child");
+  await page.mouse.click(600, 350);
+  await expect(page.locator("#gold")).toHaveText("240");
+  console.log(
+    "JS heap before and after lifecycle and placement",
+    before,
+    await heap(),
+  );
+});
+test("failed enemy download can be retried without reloading the game", async ({
+  page,
+}) => {
+  await page.route("**/14-*.bin", (route) => route.abort(), { times: 1 });
+  await page.goto("/");
+  await page.click("#watch");
+  await expect(page.locator("#watch")).toHaveText("Retry combat preview");
+  await expect(page.locator("#begin")).toBeEnabled();
+  await page.click("#watch");
+  await expect(page.locator("#exitPreview")).toBeVisible();
+  await page.click("#exitPreview");
+  await page.click("#begin");
+  await expect(page.locator("#gold")).toHaveText("300");
+});

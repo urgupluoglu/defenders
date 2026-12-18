@@ -16,7 +16,7 @@
     "check": "npm test && npm run build && npm run e2e"
   },
   "dependencies": {
-    "babylonjs": "8.31.0",
+    "@babylonjs/core": "8.31.0",
     "react": "19.2.4",
     "react-dom": "19.2.4"
   },
@@ -25,11 +25,11 @@
     "@types/node": "22",
     "@types/react": "19",
     "@types/react-dom": "19",
-    "vite": "7.3.2",
-    "typescript": "5.9.3",
-    "vitest": "4.0.18",
+    "esbuild": "0.27.3",
     "prettier": "3.7.4",
     "three": "0.180.0",
-    "esbuild": "0.27.3"
+    "typescript": "5.9.3",
+    "vite": "7.3.2",
+    "vitest": "4.0.18"
   }
 }

@@ -1,3 +1,5 @@
+import { attackFrame, recovery, walkFrame, trajectory } from "./motion";
+import { starts } from "./config";
 import { graphicsMode } from "./graphics";
 import { bindPointer } from "./input";
 import { paintBattle } from "./effects";
@@ -64,8 +66,9 @@ export async function run(
   const camera = new B.FreeCamera("camera", new V(0, 20, 20), scene);
   camera.mode = B.Camera.ORTHOGRAPHIC_CAMERA;
   const light = new B.HemisphericLight("light", new V(-0.38, 1, 0.42), scene);
-  light.intensity = 1.05;
-  light.groundColor = new B.Color3(0.52, 0.49, 0.59);
+  light.intensity = 1.09;
+  light.diffuse = new B.Color3(1, 0.964, 0.898);
+  light.groundColor = new B.Color3(0.39, 0.423, 0.573);
   const matte = new B.StandardMaterial("paint", scene);
   matte.specularColor = B.Color3.Black();
   matte.backFaceCulling = false;
@@ -151,6 +154,8 @@ export async function run(
     solid(x, y, z, w, 0.002, d, c, 14);
   }
   function pine(x: number, z: number, s: number) {
+    if (x < -6.2 && x > -10 && Math.abs(z) < 5.4) s *= 0.24;
+    if (z < -3 && z > -5.7 && x > -5.4 && x < -2.2) s *= 0.19;
     if (z > 3 && z < 6 && x > -6 && x < 5) s *= 0.63;
     disk(x + 0.05, -0.055, z - 0.06, s * 0.89, s * 0.67, 0x446440);
     solid(x, -0.06, z, 0.18 * s, 0.7 * s, 0.18 * s, 0x825339, 6);
@@ -174,8 +179,81 @@ export async function run(
       );
     }
   }
+  // Temporarily switch buffers for independently animated scenery.
+  function detail(name: string, build: () => void) {
+    const previous = [P, C, I, N];
+    P = [];
+    C = [];
+    I = [];
+    N = [];
+    build();
+    const result = mesh(name, P, C, I, N);
+    [P, C, I, N] = previous;
+    return result;
+  }
+  const chimneys: { x: number; y: number; z: number }[] = [];
   function home(x: number, z: number, s: number, c: number) {
     let w = 1.26 * s;
+    chimneys.push({ x: x + 0.4 * s, y: 1.78 * s, z: z - 0.19 * s });
+    for (const d of [-1, 1]) {
+      for (let j = 0; j < 3; j++)
+        solid(
+          x + d * 0.635 * s,
+          s * (0.04 + j * 0.36),
+          z,
+          0.063 * s,
+          0.064 * s,
+          0.96 * s,
+          0x643727,
+        );
+      for (let j = -1; j < 2; j++)
+        solid(
+          x + d * 0.636 * s,
+          0,
+          z + j * 0.31 * s,
+          0.065 * s,
+          0.84 * s,
+          0.045 * s,
+          0x72412c,
+        );
+      solid(
+        x + d * 0.649 * s,
+        0.31 * s,
+        z,
+        0.037 * s,
+        0.32 * s,
+        0.26 * s,
+        0xffbc53,
+      );
+      solid(
+        x + d * 0.672 * s,
+        0.31 * s,
+        z,
+        0.023 * s,
+        0.32 * s,
+        0.035 * s,
+        0x814231,
+      );
+      solid(
+        x + d * 0.674 * s,
+        0.46 * s,
+        z,
+        0.022 * s,
+        0.036 * s,
+        0.28 * s,
+        0x814231,
+      );
+    }
+    for (let i = 0; i < 5; i++)
+      solid(
+        x + (0.4 + (i % 2 ? 0.052 : -0.052)) * s,
+        (1.26 + i * 0.08) * s,
+        z - 0.07 * s,
+        0.09 * s,
+        0.045 * s,
+        0.016 * s,
+        0x834634,
+      );
     disk(x, -0.054, z, 2 * s, 1.76 * s, 0x76643c);
     solid(x, -0.05, z, w, s, 0.97 * s, 0xffdb94);
     for (let d of [-1, 1])
@@ -323,6 +401,53 @@ export async function run(
       [0xbb4733, 0x387187, 0xd55932, 0xad3931, 0x377683][j + 2],
     );
   home(-6.07, -3.78, 1.23, 0x377590);
+  // The smithy and wheat beds sit beyond the palisade.
+  for (let i = 0; i < 31; i++)
+    solid(
+      -6.64,
+      -0.058,
+      i * 0.28 - 4.2,
+      0.72,
+      0.041,
+      0.262,
+      i % 3 ? 0xc99c67 : 0xdebb83,
+      6,
+    );
+  for (const z of [-3.6, 3.8, -4.18]) {
+    const fieldX = z === -4.18 ? -3.92 : -8.04;
+    solid(fieldX, -0.05, z, 1.94, 0.09, 1.08, 0x835032);
+    for (let i = 0; i < 11; i++)
+      for (let j = 0; j < 5; j++) {
+        const x = fieldX - 0.84 + i * 0.163,
+          y = z + (j - 2) * 0.186;
+        solid(x, 0.04, y, 0.054, 0.14, 0.054, 0x7d9139);
+        solid(
+          x,
+          0.16,
+          y,
+          0.11,
+          0.14 + 0.05 * Math.sin(i + j),
+          0.125,
+          (i + j) % 3 ? 0xffcb50 : 0xe6972f,
+          5,
+          0.36,
+        );
+      }
+  }
+  for (const d of [-1, 1])
+    solid(-7.23 + d * 0.51, 0, 2.52, 0.08, 0.72, 0.08, 0x603826);
+  for (let i = 0; i < 7; i++)
+    solid(
+      -7.74 + i * 0.17,
+      0.73,
+      2.52,
+      0.17,
+      0.086,
+      0.78,
+      i % 2 ? 0xf9dc9d : 0xc55230,
+    );
+  solid(-7.22, 0, 2.59, 0.88, 0.34, 0.38, 0x945334);
+  solid(-7.2, 0.34, 2.58, 0.44, 0.17, 0.19, 0x374155, 4, 1.4);
   for (let i = 0; i < 1600; i++) {
     let x = rand() * 21 - 10,
       z = rand() * 13 - 6.5;
@@ -347,27 +472,91 @@ export async function run(
     solid(-5.96, 0.41, z, 0.15, 0.13, 0.15, 0xd39955, 5, 0.01);
   }
   solid(-5.93, 0.105, 0, 0.12, 0.17, 6.6, 0x764430);
+  const gates: B.Mesh[] = [],
+    flags: B.Mesh[] = [];
   for (let j = 0; j < 6; j++) {
     let z = j - 2.5;
     solid(-5.52, -0.065, z, 0.78, 0.26, 0.88, 0x847766, 8);
     solid(-5.52, 0.18, z, 0.67, 0.4, 0.68, 0x344c51, 8, 0.78);
-    solid(-5.52, 0.56, z, 0.69, 0.077, 0.69, 0xf2bc59, 8);
-    solid(-5.48, 0.63, z, 0.46, 0.315, 0.49, 0x34615c, 6, 0.86);
-    solid(-5.231, 0.653, z, 0.33, 0.15, 0.325, 0x427573, 6);
-    for (let d of [-1, 1]) {
-      solid(
-        -5.567,
-        0.863,
-        z + d * 0.147,
-        0.115,
-        0.294,
-        0.117,
-        0xffdb81,
-        6,
-        0.04,
-      );
-      solid(-5.305, 0.838, z + d * 0.126, 0.095, 0.073, 0.079, 0xff981c);
-    }
+    gates.push(
+      detail("dragon", () => {
+        const jade = [0x34716c, 0x2d6872, 0x366954][j % 3];
+        for (let d of [-1, 1]) {
+          const root = new V(-5.43, 0.74, z + d * 0.16),
+            back = new V(-5.81, 0.72, z + d * 0.15);
+          const wing = new V(-5.79, 1.04, z + d * 0.371);
+          face(jade, root, back, wing);
+          face(0xd5a052, root, wing, new V(-5.62, 0.86, z + d * 0.32));
+          solid(
+            -5.34,
+            0.88,
+            z + d * 0.14,
+            0.128,
+            0.088,
+            0.1,
+            0xff842a,
+            6,
+            0.45,
+          );
+        }
+        solid(-5.22, 0.615, z, 0.44, 0.051, 0.34, 0x271c2b);
+        solid(-5.21, 0.57, z, 0.43, 0.065, 0.35, jade, 6);
+        for (let d of [-1, 1]) {
+          solid(
+            -5.14,
+            0.616,
+            z + d * 0.121,
+            0.043,
+            0.083,
+            0.045,
+            0xffe7ac,
+            5,
+            0.1,
+          );
+          solid(
+            -5.44,
+            0.706,
+            z + d * 0.208,
+            0.224,
+            0.183,
+            0.105,
+            0xe9a94c,
+            5,
+            0.28,
+          );
+          solid(-5.11, 0.78, z + d * 0.068, 0.048, 0.045, 0.043, 0x1b3433, 6);
+        }
+        for (let i = 0; i < 3; i++)
+          solid(
+            -5.66 + i * 0.114,
+            0.88,
+            z,
+            0.09,
+            0.13 + i * 0.032,
+            0.104,
+            0xeeb54a,
+            5,
+            0.05,
+          );
+        solid(-5.52, 0.56, z, 0.69, 0.077, 0.69, 0xf2bc59, 8);
+        solid(-5.48, 0.63, z, 0.46, 0.315, 0.49, jade, 6, 0.86);
+        solid(-5.231, 0.653, z, 0.33, 0.15, 0.325, jade, 6);
+        for (let d of [-1, 1]) {
+          solid(
+            -5.567,
+            0.863,
+            z + d * 0.147,
+            0.115,
+            0.294,
+            0.117,
+            0xffdb81,
+            6,
+            0.04,
+          );
+          solid(-5.305, 0.838, z + d * 0.126, 0.095, 0.073, 0.079, 0xff981c);
+        }
+      }),
+    );
   }
   for (let z of [-3.23, 3.23]) {
     for (let i = 0; i < 24; i++)
@@ -375,8 +564,32 @@ export async function run(
     for (let x of [-5.47, 5.22]) {
       solid(x, 0, z, 0.059, 1.56, 0.059, 0x714931);
       solid(x, 1.54, z, 0.14, 0.18, 0.14, 0xffce63, 6, 0.1);
-      solid(x - 0.234, 1, z, 0.46, 0.484, 0.038, x < 0 ? 0x287a9f : 0xce4131);
-      solid(x - 0.235, 1.17, z, 0.105, 0.17, 0.051, 0xffdd75);
+      const flag = detail("pennant", () => {
+        for (let i = 0; i < 7; i++)
+          solid(
+            -0.05 - i * 0.103,
+            -0.022 * i,
+            0.039 * Math.sin(i),
+            0.113,
+            0.455 - i * 0.026,
+            0.028,
+            x < 0 ? 0x14769c : 0xc33929,
+          );
+        for (let d of [-1, 1])
+          solid(
+            -0.265,
+            0.128,
+            d * 0.052,
+            0.141,
+            0.174,
+            0.022,
+            0xffd26c,
+            4,
+            0.34,
+          );
+      });
+      flag.position.set(x, 1, z);
+      flags.push(flag);
     }
   }
   solid(0, -0.061, 0, 10.12, 0.061, 6.1, 0x536e3c);
@@ -501,7 +714,13 @@ float key=max(0.,dot(n,l));
 float rim=pow(1.-abs(dot(n,eyeDir)),3.);
 float glint=pow(max(0.,dot(n,normalize(l+eyeDir))),26.);
 vec3 base=mix(vec3(dot(tint,vec3(.3,.58,.12))),tint,1.21);
-vec3 c=base*(vec3(.65,.68,.78)+vec3(.57,.51,.39)*key)+glint*.21+rim*vec3(.115,.12,.105)+flash;
+
+float chroma=max(tint.r,max(tint.g,tint.b))-min(tint.r,min(tint.g,tint.b));
+float metal=max(1.-smoothstep(.055,.20,chroma),smoothstep(.18,.33,tint.g-tint.b)*step(tint.g,tint.r));
+vec3 sky=mix(vec3(.33,.31,.43),vec3(.76,.81,.97),n.y*.5+.5);
+vec3 c=base*(sky+vec3(.57,.46,.295)*key);
+c+=metal*(vec3(.17,.21,.26)*smoothstep(.12,.2,n.y)+.65*glint);
+c+=rim*mix(vec3(.12,.066,.029),vec3(.29,.32,.38),metal)+flash;
 gl_FragColor=vec4(c,1.);
 }`;
   const originals = new Map<number, B.Mesh>();
@@ -547,8 +766,8 @@ gl_FragColor=vec4(c,1.);
     shadeTex = new B.DynamicTexture("soft", 128, scene, false);
   let sc = shadeTex.getContext(),
     grad = sc.createRadialGradient(64, 64, 5, 64, 64, 64);
-  grad.addColorStop(0, "#10142ad9");
-  grad.addColorStop(0.52, "#17202988");
+  grad.addColorStop(0, "#16172ca4");
+  grad.addColorStop(0.52, "#1c2a4740");
   grad.addColorStop(1, "#17202900");
   sc.fillStyle = grad;
   sc.fillRect(0, 0, 128, 128);
@@ -557,6 +776,84 @@ gl_FragColor=vec4(c,1.);
   dark.diffuseTexture = shadeTex;
   dark.useAlphaFromDiffuseTexture = true;
   dark.specularColor = B.Color3.Black();
+  // Depth-tested projectiles share geometry and a material across attacks.
+  const luminous = new B.StandardMaterial("spell", scene);
+  luminous.disableLighting = true;
+  luminous.emissiveColor = new B.Color3(1, 1, 1);
+  luminous.backFaceCulling = false;
+  const flights = new Map<number, { items: B.Mesh[]; used: number }>();
+  function projectile(u: Unit, t: number) {
+    const kind = u.id === 11 ? 3 : u.id;
+    if (
+      ![3, 4, 5, 7].includes(kind) ||
+      !Number.isFinite(u.target) ||
+      t < 0 ||
+      t >= 8 ||
+      !u.hp
+    )
+      return;
+    let pool = flights.get(kind);
+    if (!pool) {
+      pool = { items: [], used: 0 };
+      flights.set(kind, pool);
+    }
+    const slot = pool.used++;
+    if (!pool.items[slot]) {
+      const shot = slot
+        ? pool.items[0].clone("bolt", null, true)
+        : detail("bolt", () => {
+            if (kind === 3) {
+              solid(-0.152, -0.017, 0, 0.37, 0.034, 0.034, 0x603826);
+              solid(-0.15, 0.003, 0, 0.33, 0.014, 0.024, 0xffde86);
+              solid(-0.33, -0.033, 0, 0.108, 0.068, 0.058, 0xf5c056);
+              solid(
+                0.04,
+                -0.042,
+                0,
+                0.087,
+                0.085,
+                0.085,
+                0xfff7cc,
+                4,
+                0.54,
+                0.78,
+              );
+            } else {
+              const color =
+                kind === 4 ? 0xff6623 : kind === 5 ? 0x38bcff : 0x39e996;
+              // A white core with a faceted taper. The trail is depth-tested with the tip.
+              const hot =
+                kind === 4 ? 0xffdb53 : kind === 5 ? 0xb8fcff : 0x9fffe7;
+              for (let i = 0; i < 8; i++) {
+                const edge = (j: number) =>
+                  new V(
+                    -0.055,
+                    0.084 * Math.cos((j * Math.PI) / 4),
+                    0.084 * Math.sin((j * Math.PI) / 4),
+                  );
+                const a = edge(i),
+                  b = edge(i + 1);
+                face(i % 2 ? hot : 0xfffce9, a, b, new V(0.091, 0, 0));
+                face(i % 3 ? color : hot, b, a, new V(-0.37, 0, 0));
+                if (i % 2 === 0)
+                  face(
+                    hot,
+                    a.scale(0.76),
+                    a.scale(1.09),
+                    new V(-0.52, a.y * 0.5, a.z * 0.5),
+                  );
+              }
+            }
+          });
+      shot.material = luminous;
+      pool.items.push(shot);
+    }
+    const shot = pool.items[slot],
+      a = trajectory(u, t);
+    shot.setEnabled(true);
+    shot.position.set(a.x, a.y, a.z);
+    shot.rotation.set(0, a.yaw, a.pitch);
+  }
   function animateUnit(u: Unit) {
     if (!visuals.has(u)) visuals.set(u, createBody(u));
     let v = visuals.get(u)!,
@@ -565,6 +862,7 @@ gl_FragColor=vec4(c,1.);
       t = sceneTime - u.attack,
       age = game.clock - v.start,
       hit = sceneTime - u.hit;
+    projectile(u, t);
     let first = 0,
       phase = (((game.clock + accum + u.x * 14 + 150) % 84) / 84) * 31;
     if (u.dead !== null) {
@@ -584,15 +882,15 @@ gl_FragColor=vec4(c,1.);
       phase = u.cast
         ? Math.max(0, 20 - (u.cast - sceneTime) * 0.67)
         : (sceneTime - u.flash) * 1.32;
-    } else if (t < 18) {
+    } else if (t < recovery(u.id)) {
       first = 32;
-      phase = (t * 23) / 18;
+      phase = attackFrame(u.id, t);
     } else if (hit < 9) {
       first = 104;
       phase = (hit * 11) / 9;
     } else if (u.walk) {
       first = 80;
-      phase = (((sceneTime * game.speed + u.lane * 4) % 30) / 30) * 23;
+      phase = walkFrame(u.x, u.id);
     }
     let f = Math.floor(phase),
       a = (first + f) * sz,
@@ -615,10 +913,20 @@ gl_FragColor=vec4(c,1.);
             : V.Zero(),
       );
     let dir = u.id >= 8 ? -1 : 1,
-      thrust = t < 15 ? Math.sin((t * Math.PI) / 15) * 0.086 : 0;
+      thrust =
+        t < 15
+          ? u.id === 14 && t < 6
+            ? -0.13 * Math.sin((t * Math.PI) / 6)
+            : Math.sin((t * Math.PI) / 15) * (u.id === 14 ? 0.15 : 0.086)
+          : 0;
     body.position.set(u.x + dir * thrust, 0.057, u.lane - 2.5);
-    body.rotation.y +=
-      ((u.id >= 8 ? -1.31 : t < 18 ? 1.32 : 0.81) - body.rotation.y) * blend;
+    const rest = u.id >= 8 ? -1.31 : 0.81;
+    const facing =
+      t < recovery(u.id) && Number.isFinite(u.target)
+        ? Math.atan2(u.target - u.x, u.targetLane - u.lane)
+        : rest;
+    const turn = facing - body.rotation.y;
+    body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
     body.scaling.setAll(
       0.448 *
         (age < 10
@@ -895,29 +1203,40 @@ gl_FragColor=vec4(c,1.);
     if (selected >= 0 && !sell.hidden) sync();
     if (selected < 0 && game.time === 1) sync();
 
-    let boss = game.units.find((u) => u.id === 14 && u.hp);
-    update(
-      threat,
-      game.prep
-        ? "8 goblins · Lanes 2, 4, 6"
-        : boss
-          ? "Orc Warlord · " +
-            Math.ceil(boss.hp) +
-            " HP · Lane 4 · Resists arrows"
-          : game.stage === 4
-            ? "Lane 4 boss resists arrows · Use magic"
-            : game.stage === 5
-              ? "Clear remaining enemies"
-              : game.cleared +
-                " / 73 cleared · " +
-                [
-                  "Goblins",
-                  "Orc reinforcements",
-                  "Enemy archers",
-                  "Troll shamans",
-                  "Trolls",
-                ][game.stage],
-    );
+    const until = starts[game.stage + 1] * 30 - game.time;
+    if (!game.prep && until > 0 && until <= 150) {
+      update(
+        threat,
+        (game.stage === 4 ? "Warlord · Lane 4" : "Wave " + (game.stage + 2)) +
+          " in " +
+          Math.ceil(until / 30) +
+          "s",
+      );
+    } else {
+      let boss = game.units.find((u) => u.id === 14 && u.hp);
+      update(
+        threat,
+        game.prep
+          ? "8 goblins · Lanes 2, 4, 6"
+          : boss
+            ? "Orc Warlord · " +
+              Math.ceil(boss.hp) +
+              " HP · Lane 4 · Resists arrows"
+            : game.stage === 4
+              ? "Lane 4 boss resists arrows · Use magic"
+              : game.stage === 5
+                ? "Clear remaining enemies"
+                : game.cleared +
+                  " / 73 cleared · " +
+                  [
+                    "Goblins",
+                    "Orc reinforcements",
+                    "Enemy archers",
+                    "Troll shamans",
+                    "Trolls",
+                  ][game.stage],
+      );
+    }
     if (
       game.end &&
       shade.hidden &&
@@ -1065,7 +1384,22 @@ gl_FragColor=vec4(c,1.);
     if (game.end === "Village defended")
       celebrate += engine.getDeltaTime() / 1000;
     sound.tick(game);
+    for (const pool of flights.values()) pool.used = 0;
     game.units.forEach(animateUnit);
+    for (const pool of flights.values())
+      for (let j = pool.used; j < pool.items.length; j++)
+        pool.items[j].setEnabled(false);
+    gates.forEach((g, lane) => {
+      const lit = !game.spent.has(lane);
+      if (lit !== g.isEnabled()) g.setEnabled(lit);
+    });
+    flags.forEach(
+      (flag, i) =>
+        (flag.rotation.y =
+          less.checked || graphics.low
+            ? 0
+            : 0.22 * Math.sin(game.clock * 0.118 + i)),
+    );
     scene.render();
     paintBattle(ctx, project, tiles, game, {
       choice,
@@ -1075,6 +1409,7 @@ gl_FragColor=vec4(c,1.);
       sceneTime,
       preview,
       less: less.checked || graphics.low,
+      chimneys,
     });
     hud();
     if (!load.hidden) {

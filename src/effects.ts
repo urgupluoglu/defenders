@@ -14,6 +14,7 @@ export function paintBattle(
     sceneTime: number;
     preview: boolean;
     less: boolean;
+    chimneys: { x: number; y: number; z: number }[];
   },
 ) {
   const { choice, selected, hover, zoom, sceneTime, preview, less } = view;
@@ -153,6 +154,19 @@ export function paintBattle(
         sparks(p, co, (sceneTime - u.dead) / 18);
         continue;
       }
+      if (u.slow > game.time || u.stop > game.time) {
+        for (let i = 0; i < 6; i++) {
+          const a = (Math.PI * i) / 3;
+          line(
+            feet,
+            project(u.x + 0.31 * Math.cos(a), 0.069, z + 0.31 * Math.sin(a)),
+            "#a6f6ff",
+            2,
+          );
+        }
+      }
+      if (id === 14 && t >= 0 && t < 8)
+        aura(feet, (24 + t * 2) * zoom, "#ff572a", sceneTime);
       if (u.k >= 0 && u.k === selected)
         aura(feet, 28 * zoom, golden, game.clock);
       if (u.guard > game.time) {
@@ -216,33 +230,29 @@ export function paintBattle(
         aura(feet, (15 + sceneTime - u.flash) * zoom, co, sceneTime);
       if (sceneTime - u.hit < 10) sparks(p, co, (sceneTime - u.hit) / 10, 8);
       if (id === 3 || id === 11 || id === 4 || id === 5 || id === 7) {
-        if (id === 3 && sceneTime - u.burst < 4) t = (sceneTime - u.burst) * 2;
-        if (t >= 0 && t < 9 && Number.isFinite(u.target)) {
-          let at = (q: number) =>
-            project(
-              u.x + (u.target - u.x) * q,
-              0.57 +
-                Math.sin(q * Math.PI) *
-                  Math.min(0.7, Math.abs(u.target - u.x) * 0.14),
-              z + (u.targetLane === undefined ? 0 : u.targetLane - u.lane) * q,
-            );
-          let q = Math.min(1, t / 8),
-            b = at(q);
-          if (id === 3 || id === 11) {
-            let a = at(Math.max(0, q - 0.14));
-            line(a, b, "#492516", 3);
-            line(a, b, "#ffec98", 1.3);
-            glow(b, 6, golden);
-          } else {
-            for (let j = 7; j >= 0; j--)
-              glow(
-                at(Math.max(0, q - j * 0.032)),
-                (19 - j * 1.8) * zoom,
-                co,
-                0.87 - j * 0.085,
-              );
-            if (id === 5) diamond(b, 10, "#e1ffff");
-          }
+        if (id === 3 && sceneTime - u.burst < 4 && Number.isFinite(u.target)) {
+          const end = project(u.target, 0.56, z);
+          line(p, end, "#ffdf89", 1.5);
+          sparks(end, golden, (sceneTime - u.burst) / 4, 5);
+        }
+        if (id === 7 && t >= 0 && t < 10 && Number.isFinite(u.target)) {
+          const end = project(u.target, 0.52, u.targetLane - 2.5);
+          ctx.save();
+          ctx.strokeStyle = mint;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 5]);
+          ctx.lineDashOffset = -t * 3;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.quadraticCurveTo(
+            (p.x + end.x) / 2,
+            Math.min(p.y, end.y) - 32 * zoom,
+            end.x,
+            end.y,
+          );
+          ctx.stroke();
+          ctx.restore();
+          glow(end, 15 * zoom, mint);
         }
         if (id === 4 && t >= 8 && t < 23 && Number.isFinite(u.target))
           sparks(
@@ -259,12 +269,16 @@ export function paintBattle(
         ctx.shadowColor = co;
         ctx.globalAlpha = Math.sin(((t - 4) / 9) * Math.PI);
         ctx.beginPath();
+        const sweep = (t - 4) / 9,
+          angle =
+            (dir > 0 ? -0.44 : Math.PI - 0.44) + dir * (sweep - 0.5) * 2.1;
         ctx.arc(
           p.x,
           p.y,
-          33 * zoom,
-          dir > 0 ? -1.35 : 1.75,
-          dir > 0 ? 0.75 : 3.85,
+          (id === 14 ? 46 : 32) * zoom,
+          angle - dir * 0.94,
+          angle,
+          dir < 0,
         );
         ctx.stroke();
         ctx.restore();
@@ -286,6 +300,8 @@ export function paintBattle(
         if (x > t * 29 - 5) break;
         let a = Math.sin(j * 31 + t * 14);
         glow(project(x, 0.28 + 0.26 * a, e.lane - 2.5), 28 * zoom, ember, 0.8);
+        const h = 0.32 + 0.32 * (0.5 + 0.5 * Math.sin(j * 4 + t * 46));
+        diamond(project(x, h, e.lane - 2.5), 9 * zoom, ember);
         diamond(project(x, 0.61 + 0.41 * a, e.lane - 2.5), 6, golden);
       }
       ctx.restore();
@@ -315,6 +331,21 @@ export function paintBattle(
   }
   function paint() {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (!less)
+      for (const c of view.chimneys) {
+        for (let j = 0; j < 4; j++) {
+          const f = ((game.clock + j * 24) % 96) / 96;
+          const pt = project(
+            c.x + 0.35 * f,
+            c.y + 0.69 * f,
+            c.z + 0.13 * Math.sin(4 * f),
+          );
+          ctx.fillStyle = "rgba(255,244,215," + 0.31 * (1 - f) + ")";
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, (4 + 8 * f) * zoom, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     rangePaint();
     for (let j = 0; j < 6; j++) {
       let z = j - 2.5,
@@ -355,16 +386,34 @@ export function paintBattle(
         ctx.fillStyle = u.id >= 8 ? "#fb7950" : "#85f0b0";
         ctx.fillRect(a.x - 15, a.y - 3, (30 * u.hp) / u.max, 4);
       }
+      if (!preview && u.id < 8 && game.time >= u.cd) {
+        const center = project(u.x, 0.071, u.lane - 2.5);
+        ctx.save();
+        ctx.strokeStyle = "#ffe889";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(
+          center.x,
+          center.y,
+          22 * zoom,
+          11 * zoom,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        ctx.stroke();
+        ctx.restore();
+      }
       let status = preview
         ? ""
         : u.stop > game.time
-          ? "Stunned"
+          ? "✹ Stun"
           : u.slow > game.time
-            ? "Slow"
+            ? "❄ Slow"
             : u.guard > game.time
-              ? "Guard"
+              ? "◈ Guard"
               : u.cast
-                ? "Healing"
+                ? "+ Heal"
                 : game.time - u.healed < 14
                   ? "+ HP"
                   : game.time - u.flash < 22
@@ -376,6 +425,9 @@ export function paintBattle(
         ctx.fillStyle = "#112933";
         ctx.font = "bold 13px system-ui";
         ctx.textAlign = "center";
+        ctx.strokeStyle = "#ffffeb";
+        ctx.lineWidth = 3;
+        ctx.strokeText(status, a.x, a.y - 10);
         ctx.fillText(status, a.x, a.y - 10);
       }
     }

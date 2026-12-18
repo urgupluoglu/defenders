@@ -451,3 +451,29 @@ a {
 #exportLog {
   display: none !important;
 }
+#tips #ability,
+#tips #sell {
+  min-height: 42px;
+  min-width: 70px;
+  touch-action: manipulation;
+}
+#tips #sell {
+  margin-left: 9px;
+  color: #ffe1bb;
+  border-color: #bf8264;
+  background: #422c29;
+}
+#tips #sell:hover {
+  background: #6b3630;
+}
+#tips #ability:not(:disabled) {
+  box-shadow:
+    0 0 0 2px #fff3ae inset,
+    0 0 10px #ffd37055;
+}
+@media (pointer: coarse) {
+  #tips #ability,
+  #tips #sell {
+    min-height: 44px;
+  }
+}

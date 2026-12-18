@@ -145,3 +145,26 @@ test("failed enemy download can be retried without reloading the game", async ({
   await page.click("#begin");
   await expect(page.locator("#gold")).toHaveText("300");
 });
+test("touch guard activation cannot remove a defender", async ({
+  browser,
+  baseURL,
+}) => {
+  const p = await browser.newPage({
+    baseURL,
+    hasTouch: true,
+    viewport: { width: 1024, height: 768 },
+  });
+  await p.goto("/");
+  await p.tap("#begin");
+  await p.tap("#cards button:first-child");
+  await p.touchscreen.tap(512, 350);
+  await p.tap("#call");
+  const skill = p.locator("#ability");
+  await expect(skill).toBeEnabled({ timeout: 18000 });
+  await skill.tap();
+  await expect(skill).toBeDisabled();
+  await expect(p.locator("#sell")).toHaveText("Remove +30");
+  await p.tap("#sell");
+  await expect(p.locator("#sell")).toHaveText("Confirm +30");
+  await p.close();
+});

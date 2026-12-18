@@ -22,18 +22,16 @@ const names =
   "Knight Knight Barbarian Rogue_Hooded Mage Mage Knight Mage Rogue Barbarian Knight Rogue Mage Barbarian Barbarian".split(
     " ",
   );
-const actions = "C S C R M M B M C C C R M C C"
-  .split(" ")
-  .map(
-    (k) =>
-      ({
-        C: "1H_Melee_Attack_Chop",
-        S: "1H_Melee_Attack_Stab",
-        R: "2H_Ranged_Shoot",
-        M: "Spellcast_Shoot",
-        B: "Block_Attack",
-      })[k],
-  );
+const actions = "C S C R M M B M C C C R M C C".split(" ").map(
+  (k) =>
+    ({
+      C: "1H_Melee_Attack_Chop",
+      S: "1H_Melee_Attack_Stab",
+      R: "2H_Ranged_Shoot",
+      M: "Spellcast_Shoot",
+      B: "Block_Attack",
+    })[k],
+);
 async function show() {
   for (let [id, role] of roles.entries()) {
     let name = names[id];
@@ -150,13 +148,13 @@ async function show() {
     if ([1, 2, 5, 7, 13].includes(id)) {
       h = node("handslotr");
       if (id === 1) {
-        stick(0.45, 0.045, 2.1, 0x714332);
-        stick(1.46, 0.079, 0.17, 0xe3aa54);
+        stick(0.65, 0.05, 2.5, 0x714332);
+        stick(1.86, 0.079, 0.17, 0xe3aa54);
         part(
           new T.OctahedronGeometry(),
           0xbadcff,
           0,
-          1.71,
+          2.11,
           0,
           0.146,
           0.33,
@@ -203,7 +201,7 @@ async function show() {
       for (let i = -2; i <= 2; i++)
         ball(0x1d7fcc, 0, 1.17 - 0.03 * i * i, i * 0.148, 0.085, 0.204, 0.128);
     if (id === 6) {
-      node("Rectangle_Shield").scale.multiplyScalar(1.5);
+      node("Rectangle_Shield").scale.set(1.95, 1.58, 1.58);
       node("Rectangle_Shield").rotateZ(0.95);
       for (let d of [-1, 1])
         tip(0xffd671, d * 0.533, 0.704, 0, 0.092, 0.433, 0.135, -d * 0.47);
@@ -479,12 +477,143 @@ async function show() {
     m.updateMatrixWorld(true);
 
     h = node("head");
+
+    // Crown profiles are built on the head joint so they follow the original clips.
+    if (id === 5) {
+      node("Mage_Hat").visible = false;
+      for (let j = 0; j < 9; j++) {
+        const a = (j * Math.PI * 2) / 9;
+        const gem = part(
+          new T.OctahedronGeometry(),
+          j % 2 ? 0xa9f9ff : 0x439dfb,
+          Math.sin(a) * 0.45,
+          1.04,
+          Math.cos(a) * 0.45,
+          0.185,
+          0.39 + 0.12 * Math.cos(3 * a),
+          0.16,
+        );
+        gem.rotation.order = "YXZ";
+        gem.rotation.y = a;
+        gem.rotation.x = 0.39;
+      }
+      ring(0xc9faff, 0, 0.887, 0, 0.514, 0.064).rotation.x = Math.PI / 2;
+      ball(0x24468d, 0, 0.862, 0, 0.541, 0.205, 0.541);
+    }
+    if (id === 4) {
+      node("Mage_Hat").scale.y *= 1.24;
+      ring(0xffad27, 0, 1.31, 0, 0.307, 0.037).rotation.x = Math.PI / 2;
+      for (let i = 0; i < 4; i++)
+        ball(
+          i % 2 ? 0xff8024 : 0xffdf77,
+          -0.08 * i,
+          1.52 + i * 0.1,
+          0,
+          0.15 - i * 0.029,
+          0.18 - i * 0.03,
+          0.14 - i * 0.025,
+        );
+    }
+    if (id === 6) {
+      for (let j = -4; j <= 4; j++)
+        part(
+          new T.BoxGeometry(),
+          Math.abs(j) === 4 ? gold : 0x1751aa,
+          j * 0.128,
+          1.276 - 0.018 * j * j,
+          0,
+          0.124,
+          0.43,
+          0.172,
+          -0.15 * j,
+        );
+      for (let d of [-1, 1])
+        part(
+          new T.BoxGeometry(),
+          gold,
+          d * 0.514,
+          0.68,
+          0,
+          0.126,
+          0.52,
+          0.309,
+          -d * 0.19,
+        );
+    }
+    if (id === 1)
+      for (let d of [-1, 1])
+        part(
+          new T.OctahedronGeometry(),
+          0x76ceff,
+          d * 0.48,
+          0.86,
+          0.04,
+          0.124,
+          0.33,
+          0.15,
+          -d * 0.54,
+        );
+    if (id === 2)
+      for (let d of [-1, 1])
+        tip(0xffe6be, d * 0.53, 0.815, -0.05, 0.156, 0.52, 0.144, -d * 0.95);
+    if (id === 3)
+      for (let j = 0; j < 3; j++)
+        part(
+          new T.OctahedronGeometry(),
+          j === 1 ? 0xffbe37 : 0xffe4ad,
+          -0.43,
+          0.98 + j * 0.09,
+          -0.22,
+          0.075,
+          0.29,
+          0.085,
+          0.65,
+        );
+    if (id === 7)
+      for (let j = 0; j < 5; j++)
+        part(
+          new T.OctahedronGeometry(),
+          0x74ffce,
+          0.41 * Math.cos(j * 1.257),
+          1.18,
+          0.41 * Math.sin(j * 1.257),
+          0.066,
+          0.136,
+          0.066,
+        );
+    if (id === 0)
+      for (let i = 0; i < 6; i++)
+        ball(
+          0xdf2933,
+          0,
+          1.44 - 0.024 * i * i,
+          -0.135 * i,
+          0.114,
+          0.149,
+          0.134,
+        );
+    if (id === 10 || id === 14)
+      for (let d of [-1, 1]) {
+        const x = d * 0.52;
+        ball(iron, x, 0.55, 0, 0.14, 0.205, 0.197);
+        tip(
+          id === 10 ? 0xb5c6cf : bone,
+          x * 1.21,
+          0.68,
+          -0.08,
+          0.126,
+          id === 14 ? 0.74 : 0.48,
+          0.126,
+          -d * 1.04,
+        );
+        ball(gold, x * 1.18, 0.56, 0.11, 0.056, 0.059, 0.058);
+      }
     if (id < 8) {
       let trim = [
         0xcb2737, 0x307de5, 0xa7471f, 0x15975a, 0xff6222, 0x59e8ff, 0x163984,
         0x2da385,
       ][id];
-      if ([0, 6].includes(id)) {
+      if (id === 0) {
         for (let i = -3; i <= 3; i++)
           ball(trim, 0, 1.26 - 0.034 * i * i, i * 0.127, 0.095, 0.173, 0.123);
         for (let d of [-1, 1])

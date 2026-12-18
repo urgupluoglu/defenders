@@ -80,6 +80,7 @@ export interface Battle {
   score: number;
   gold: number;
   prep: number;
+  bossBreak: number;
   time: number;
   paused: boolean;
   end: string;
@@ -91,6 +92,8 @@ export interface Battle {
   events: { lane: number; t: number }[];
   clock: number;
   deploy(id: number, k: number): boolean;
+  placement?: { unit: Unit; remaining: number };
+  undo(): boolean;
   sell(u: Unit): boolean;
   call(): void;
   activate(d?: Unit): boolean;

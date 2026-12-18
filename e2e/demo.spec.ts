@@ -28,6 +28,14 @@ for (const touch of [false, true])
       if (touch) await p.touchscreen.tap(512, 350);
       else await p.mouse.click(600, 350);
       await expect(p.locator("#gold")).toHaveText("240");
+      await expect(p.locator("#clearProgress")).toHaveJSProperty("max", 73);
+      await press("#undo");
+      await expect(p.locator("#gold")).toHaveText("300");
+      await expect(p.locator("#undo")).toBeHidden();
+      await press("#cards button:first-child");
+      if (touch) await p.touchscreen.tap(512, 350);
+      else await p.mouse.click(600, 350);
+      await expect(p.locator("#gold")).toHaveText("240");
       await press("#call");
       await press("#pause");
       const time = await p.innerText("#timer");
@@ -194,11 +202,11 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
   await expect(page.locator("#threat")).toContainText("2, 4, 6");
   expect(requests).toEqual([]);
 });
-test("v1.1 menu spacing, readable Skip and real feedback submission", async ({
+test("v1.3 menu spacing, readable Skip and real feedback submission", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator(".version")).toHaveText("v1.1");
+  await expect(page.locator(".version")).toHaveText("v1.3");
   const give = page.locator("#welcome .feedback");
   await give.hover();
   const top = await page.locator("#watch").boundingBox(),

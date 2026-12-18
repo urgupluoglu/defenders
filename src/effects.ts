@@ -1,4 +1,4 @@
-import { covers, powers } from "./config";
+import { bossLane, covers, powers } from "./config";
 import type { Battle, Unit } from "./types";
 type Point = { x: number; y: number };
 export function paintBattle(
@@ -346,6 +346,27 @@ export function paintBattle(
           ctx.fill();
         }
       }
+    if (game.bossBreak) {
+      const z = bossLane - 2.5;
+      ctx.save();
+      ctx.beginPath();
+      for (const [x, dz] of [
+        [-5, -0.47],
+        [5, -0.47],
+        [5, 0.47],
+        [-5, 0.47],
+      ]) {
+        const p = project(x, 0.07, z + dz);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "#ff803832";
+      ctx.fill();
+      ctx.strokeStyle = "#ffcb64";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
     rangePaint();
     for (let j = 0; j < 6; j++) {
       let z = j - 2.5,

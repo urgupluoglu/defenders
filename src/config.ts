@@ -1,3 +1,5 @@
+// Balance and spawn tables use 30 ticks per authored second. Play them 20% faster.
+export const TICKS_PER_SECOND = 36;
 export type Stats = [
   hp: number,
   gold: number,
@@ -114,13 +116,13 @@ export const powers = [
   "Restore",
 ];
 export const how = [
-  "Half damage for 6s",
+  "Half damage for 5s",
   "60 damage to 3 targets",
-  "Stun nearby foes for 3s",
+  "Stun nearby foes for 2.5s",
   "Fire 5 rapid shots",
   "Lightning on up to 4 foes",
-  "Freeze lane for 3s",
-  "Immune for 5s",
+  "Freeze lane for 2.5s",
+  "Immune for 4.2s",
   "Heal nearby allies for 100",
 ];
 export const traits = [

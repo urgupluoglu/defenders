@@ -27,10 +27,16 @@ function App() {
           <div>
             <small id="phase">Prepare</small>
             <b id="timer">0:20</b>
+            <progress
+              id="clearProgress"
+              aria-label="Enemies cleared"
+              value={0}
+              max={1}
+            />
           </div>
           <div>
             <small>Pace</small>
-            <b id="wave">1.10×</b>
+            <b id="wave">1.32×</b>
           </div>
         </section>
         <nav>
@@ -38,7 +44,12 @@ function App() {
           <button id="soundSwitch">Sound off</button>
           <button id="pause">Pause</button>
         </nav>
+        <section id="bossPanel" hidden>
+          <div id="bossName" />
+          <progress id="bossHealth" aria-label="Orc Warlord health" />
+        </section>
       </header>
+
       <footer>
         <Deck />
         <section id="tips">
@@ -47,6 +58,11 @@ function App() {
           <button id="ability" hidden></button>
           <button id="sell" hidden></button>
         </section>
+        <button
+          id="undo"
+          hidden
+          title="Undo the last placement for a full refund"
+        />
       </footer>
       <nav id="zoom">
         <button id="minus" aria-label="Zoom out">
@@ -60,7 +76,7 @@ function App() {
       <div id="hint" hidden></div>
       <div id="shade" hidden>
         <section>
-          <small>Defenders · Briar Glen · v1.1</small>
+          <small>Defenders · Briar Glen · v1.3</small>
           <b id="result"></b>
           <p id="summary"></p>
           <div id="lane-report" />
@@ -81,10 +97,7 @@ function App() {
       <main id="portable" hidden>
         <h1>Defenders</h1>
         <img loading="lazy" src="preview.jpg" alt="The battle for Briar Glen" />
-        <p id="deviceMessage">
-          Play on a desktop or landscape tablet. You have five minutes to save
-          Briar Glen.
-        </p>
+        <p id="deviceMessage">Play on a desktop or landscape tablet.</p>
         <button id="copyLink">Copy game link</button>
         <p id="copyStatus"></p>
       </main>
@@ -100,7 +113,7 @@ function Menu() {
     <div id="welcome" hidden>
       <section>
         <small>
-          Defenders · Five-minute demo · <span className="version">v1.1</span>
+          Defenders · Quick demo · <span className="version">v1.3</span>
         </small>
         <b>Briar Glen</b>
         <label>
@@ -116,7 +129,7 @@ function Menu() {
         </label>
         <p id="briefing">
           {mode === "quick"
-            ? "Defend six lanes. Each dragon gate stops one breach. Defeat the Orc Warlord and clear the field before time runs out."
+            ? "Defend six lanes. Each dragon gate stops one breach. Defeat the Orc Warlord and clear the field. You get 10 seconds to plan before the boss."
             : "Hold lanes 1, 3 and 5 first. Clubmen crush armor. Use magic against packed escorts and prepare lane 4 for the Warlord."}
         </p>
         <label>

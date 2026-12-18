@@ -5,6 +5,12 @@ export function controls() {
     encounter: document.querySelector<HTMLSelectElement>("#encounter")!,
     field: document.querySelector<HTMLCanvasElement>("#field")!,
     bar: document.querySelector<HTMLCanvasElement>("#bar")!,
+    bossPanel: document.querySelector<HTMLElement>("#bossPanel")!,
+    bossName: document.querySelector<HTMLElement>("#bossName")!,
+    bossHealth: document.querySelector<HTMLProgressElement>("#bossHealth")!,
+    clearProgress:
+      document.querySelector<HTMLProgressElement>("#clearProgress")!,
+    undo: document.querySelector<HTMLButtonElement>("#undo")!,
     threat: document.querySelector<HTMLElement>("#threat")!,
     gold: document.querySelector<HTMLElement>("#gold")!,
     phase: document.querySelector<HTMLElement>("#phase")!,

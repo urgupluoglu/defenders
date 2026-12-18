@@ -1,10 +1,52 @@
+import { TICKS_PER_SECOND as Hz } from "./config";
 import { createRoot } from "react-dom/client";
-import { roles } from "./config";
+import { roles, UnitId } from "./config";
 import type { Battle } from "./types";
 
+export function defeatTip(g: Battle) {
+  if (!g.breach) return "";
+  const { lane, enemy } = g.breach;
+  const target = "lane " + (lane + 1);
+  switch (enemy) {
+    case UnitId.Warlord:
+      return (
+        "Use Sorcerers against the Warlord in " +
+        target +
+        ". He resists arrows. Save your freeze for his return after the gate."
+      );
+    case UnitId.ArmoredOrc:
+      return (
+        "Place a Clubman in " +
+        target +
+        " to break armor. Support him with magic."
+      );
+    case UnitId.GoblinArcher:
+      return (
+        "Put a Shieldman in front of your Archers in " +
+        target +
+        " to absorb incoming arrows."
+      );
+    case UnitId.Shaman:
+      return (
+        "Freeze the Shaman in " + target + " and focus ranged attacks on it."
+      );
+    case UnitId.Troll:
+      return (
+        "Slow the Troll in " +
+        target +
+        " with an Ice Mage and use a Shieldman to hold it in range."
+      );
+    default:
+      return g.lanes[lane].damage === 0
+        ? "Cover " + target + " early with an Archer near the village."
+        : "Reinforce " +
+            target +
+            " as soon as its gate falls. Place a melee defender ahead of an Archer.";
+  }
+}
 function Report({ game: g }: { game: Battle }) {
   const event = g.breach ?? g.firstGate;
-  const seconds = event ? Math.floor(event.tick / 30) : 0;
+  const seconds = event ? Math.floor(event.tick / Hz) : 0;
   const total = g.lanes.reduce(
     (sum, l) => ({
       kills: sum.kills + l.kills,
@@ -60,6 +102,12 @@ function Report({ game: g }: { game: Battle }) {
           "All six dragon gates are intact."
         )}
       </p>
+      {g.breach && (
+        <p className="defeatTip">
+          <strong>Next time · </strong>
+          {defeatTip(g)}
+        </p>
+      )}
       <div className="report-note">
         By target lane · Defender kills exclude the Warlord and gate clears.
         <br />

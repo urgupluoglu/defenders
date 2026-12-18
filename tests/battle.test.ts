@@ -1,3 +1,4 @@
+import { TICKS_PER_SECOND as Hz } from "../src/config";
 import { test, expect } from "vitest";
 import { battle } from "../src/battle";
 import { covers, UnitId as I } from "../src/config";
@@ -6,9 +7,11 @@ import release from "./release.json";
 for (const r of release)
   test("release replay " + r.level, () => {
     const g = battle(r.level as Difficulty);
+    const preparation = g.prep;
     g.call();
     const points = [];
     for (let i = 0; i < 9000 && !g.end; i++) {
+      if (g.bossBreak) g.call();
       for (const [time, id, k] of r.inputs)
         if (time === i) expect(g.deploy(id, k)).toBe(true);
       g.tick();
@@ -23,6 +26,7 @@ for (const r of release)
           g.end,
         ]);
     }
+    expect(preparation + g.time + 10 * Hz).toBeLessThan(300 * Hz);
     expect(points).toEqual(r.checkpoints);
   });
 test("coverage", () => {
@@ -84,4 +88,35 @@ test("simultaneous crossings consume one gate per lane", () => {
   g.units.push(freshUnit(14, -5, 2, -1, 3000, 0));
   g.tick();
   expect(g.end).toBe("Village breached");
+});
+test("planning freezes combat for ten seconds and allows deployment", () => {
+  const g = battle();
+  g.call();
+  g.time = 7199;
+  g.spawn = g.schedule.findIndex(([, , id]) => id === 14);
+  g.tick();
+  expect(g.bossBreak).toBe(360);
+  g.paused = true;
+  g.tick();
+  g.paused = false;
+  expect(g.deploy(I.Archer, 30)).toBe(true);
+  const gold = g.gold;
+  for (let n = 0; n < 360; n++) g.tick();
+  expect([g.time, g.gold, g.bossBreak]).toEqual([7200, gold, 0]);
+  g.tick();
+  expect(g.units.some((u) => u.id === 14)).toBe(true);
+});
+test("a late fight can still be won without a negative time bonus", () => {
+  const g = battle();
+  g.call();
+  g.time = 8999;
+  g.spawn = g.schedule.length;
+  g.cleared = g.spawn - 1;
+  g.tick();
+  expect(g.end).toBe("");
+  g.time += 300;
+  g.cleared++;
+  g.tick();
+  expect(g.end).toBe("Village defended");
+  expect(g.score).toBe(1600);
 });

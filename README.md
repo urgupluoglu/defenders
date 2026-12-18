@@ -1,6 +1,6 @@
 # Defenders · Briar Glen
 
-[Play the five-minute demo](https://defenders-briar-glen.pages.dev/)
+[Play the demo](https://defenders-briar-glen.pages.dev/)
 
 ![Briar Glen combat preview](public/preview.jpg)
 
@@ -8,9 +8,9 @@ A personal browser game by Yusuf Urgupluoglu. Hold six lanes against the Orc War
 
 ## How to play
 
-Pick a defender and an open tile. In Quick Play start with lanes 2, 4 and 6. Gold arrives over time and from kills. Select a deployed unit to see its range, use its ability or sell it for half price. Each dragon gate protects its lane once. Clear all enemies before the timer expires.
+Pick a defender and an open tile. In Quick Play start with lanes 2, 4 and 6. Gold arrives over time and from kills. Use Undo within three seconds to reclaim the full cost of your most recent living defender. Select a deployed unit to see its range, use its ability or sell it for half price. Each dragon gate protects its lane once. Clear all enemies to win. Combat pauses for 10 seconds before the Warlord. Deploy reinforcements or choose Start boss now. The combat clock counts up and never ends a battle. The bar below it tracks enemies cleared across all six waves. The highlighted lane shows where the Warlord will enter. Watch his health above the field and check the battle report after a breach for a tip tailored to the attacker.
 
-Choose Armored Convoy for a second five-minute battle. Start with Clubmen in lanes 1, 3 and 5, then support them with magic. All eight defenders are available. Each difficulty has an independent best score per encounter.
+Choose Armored Convoy for a second battle. Start with Clubmen in lanes 1, 3 and 5, then support them with magic. All eight defenders are available. Each difficulty has an independent best score per encounter.
 
 Pause or finish a battle to see its local lane report. Damage and healing count actual HP changes in the target lane. Guard and Fortify contribute blocked damage. Gate kills and the Warlord are excluded from scored kills. Detailed lane data stays in memory and is discarded on the next battle. Only Quick Play supports opt-in aggregate statistics.
 

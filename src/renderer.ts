@@ -1,3 +1,4 @@
+import { TICKS_PER_SECOND as Hz } from "./config";
 import { attackFrame, recovery, walkFrame, trajectory } from "./motion";
 import { starts } from "./config";
 import { graphicsMode } from "./graphics";
@@ -22,6 +23,11 @@ export async function run(
     field,
     bar,
     threat,
+    bossPanel,
+    bossName,
+    bossHealth,
+    clearProgress,
+    undo,
     gold,
     phase,
     timer,
@@ -676,7 +682,7 @@ export async function run(
         kind: "stats",
         level: game.level,
         result,
-        minute: Math.floor(game.time / 1800),
+        minute: Math.min(5, Math.floor(game.time / (60 * Hz))),
         classes,
       }).catch(() => {});
   }
@@ -1045,8 +1051,8 @@ gl_FragColor=vec4(c,1.);
           stats[d.id][4] +
           (sideRange[d.id] ? "/" + sideRange[d.id] : ""),
       );
-      let wait = Math.max(0, Math.ceil((d.cd - game.time) / 30));
-      ability.disabled = wait > 0;
+      let wait = Math.max(0, Math.ceil((d.cd - game.time) / Hz));
+      ability.disabled = wait > 0 || !!game.bossBreak;
       update(ability, powers[d.id] + (wait ? " · " + wait + "s" : ""));
       update(
         msg,
@@ -1086,6 +1092,9 @@ gl_FragColor=vec4(c,1.);
   }
   skipGuide.onclick = () => (guide = false);
 
+  undo.onclick = () => {
+    if (game.undo()) select(-1);
+  };
   sell.onclick = () => {
     if (game.paused || game.end) return;
     if (confirming) {
@@ -1168,17 +1177,51 @@ gl_FragColor=vec4(c,1.);
   }
   function hud() {
     if (preview) return;
-    let secs = game.prep
-      ? Math.ceil(game.prep / 30)
-      : Math.ceil((9000 - game.time) / 30);
+    const placement = game.placement;
+    undo.hidden = !placement || game.paused || !!game.end;
+    if (placement)
+      update(
+        undo,
+        "↶ Undo " +
+          roles[placement.unit.id] +
+          " · " +
+          Math.ceil(placement.remaining / Hz) +
+          "s",
+      );
+    if (clearProgress.max !== game.schedule.length)
+      clearProgress.max = game.schedule.length;
+    if (clearProgress.value !== game.cleared)
+      clearProgress.value = game.cleared;
+    const boss = game.units.find((u) => u.id === 14 && u.hp);
+    bossPanel.hidden = !boss;
+    if (boss) {
+      update(
+        bossName,
+        "Orc Warlord  ·  " + Math.ceil(boss.hp) + " / " + boss.max + " HP",
+      );
+      if (bossHealth.max !== boss.max) bossHealth.max = boss.max;
+      if (bossHealth.value !== boss.hp) bossHealth.value = boss.hp;
+    }
+    const countdown = game.prep || game.bossBreak;
+    const secs = countdown
+      ? Math.ceil(countdown / Hz)
+      : Math.floor(game.time / Hz);
     update(
       timer,
       Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0"),
     );
-    update(phase, game.prep ? "Prepare" : "Wave " + (game.stage + 1) + " / 6");
-    update(wave, game.prep ? "1.10×" : game.speed.toFixed(2) + "×");
+    update(
+      phase,
+      game.bossBreak
+        ? "Plan · Lane 4"
+        : game.prep
+          ? "Prepare"
+          : "Wave " + (game.stage + 1) + " / 6",
+    );
+    update(wave, ((game.speed * Hz) / 30).toFixed(2) + "×");
     update(gold, String(game.gold));
-    if (call.hidden !== !game.prep) call.hidden = !game.prep;
+    if (call.hidden !== !countdown) call.hidden = !countdown;
+    update(call, game.bossBreak ? "Start boss now" : "Call first wave");
     buttons.forEach((b, i) => {
       const disabled = game.gold < stats[i][1];
       if (b.disabled !== disabled) b.disabled = disabled;
@@ -1204,22 +1247,23 @@ gl_FragColor=vec4(c,1.);
             : "Call the first wave or wait for the countdown."
         : allies.some((u) => u.cd <= game.time)
           ? "Select a ✦ defender and tap its ability when a target is in range."
-          : "Abilities charge for 10 seconds during combat.",
+          : "Abilities charge for about 8 seconds during combat.",
     );
     if (selected >= 0 && !sell.hidden) sync();
     if (selected < 0 && game.time === 1) sync();
 
     const until = starts[game.stage + 1] * 30 - game.time;
-    if (!game.prep && until > 0 && until <= 150) {
+    if (game.bossBreak) {
+      update(threat, "Warlord · Lane 4 · Deploy magic now");
+    } else if (!game.prep && until > 0 && until <= 5 * Hz) {
       update(
         threat,
-        (game.stage === 4 ? "Warlord · Lane 4" : "Wave " + (game.stage + 2)) +
+        (game.stage === 4 ? "Planning break" : "Wave " + (game.stage + 2)) +
           " in " +
-          Math.ceil(until / 30) +
+          Math.ceil(until / Hz) +
           "s",
       );
     } else {
-      let boss = game.units.find((u) => u.id === 14 && u.hp);
       update(
         threat,
         game.prep
@@ -1227,9 +1271,7 @@ gl_FragColor=vec4(c,1.);
             ? "Armor · Lanes 1, 3, 5"
             : "8 goblins · Lanes 2, 4, 6"
           : boss
-            ? "Orc Warlord · " +
-              Math.ceil(boss.hp) +
-              " HP · Lane 4 · Resists arrows"
+            ? "Lane 4 · Resists arrows · Use magic"
             : game.stage === 4
               ? "Lane 4 boss resists arrows · Use magic"
               : game.stage === 5
@@ -1356,7 +1398,7 @@ gl_FragColor=vec4(c,1.);
   function ready() {
     let blocked = false;
     for (const [id, tick] of upcoming) {
-      if (templates[id] || game.time < tick - 600) continue;
+      if (templates[id] || game.time < tick - 20 * Hz) continue;
       if (performance.now() >= retryAt)
         void loadModel(id).catch(() => {
           retryAt = performance.now() + 2000;
@@ -1368,7 +1410,7 @@ gl_FragColor=vec4(c,1.);
   engine.runRenderLoop(() => {
     if (document.hidden) return;
     if (!game.paused && !game.end) graphics.sample(engine.getDeltaTime());
-    accum += Math.min(0.5, engine.getDeltaTime() / 1000) * 30;
+    accum += Math.min(0.5, engine.getDeltaTime() / 1000) * (preview ? 30 : Hz);
     if (!preview && !startMenu && !game.paused && !ready()) {
       accum = 0;
       load.hidden = false;
@@ -1390,7 +1432,8 @@ gl_FragColor=vec4(c,1.);
         v.shadow.dispose();
         visuals.delete(u);
       }
-    sceneTime = game.time + (game.paused || game.end ? 0 : accum);
+    sceneTime =
+      game.time + (game.paused || game.end || game.bossBreak ? 0 : accum);
     if (game.end === "Village defended")
       celebrate += engine.getDeltaTime() / 1000;
     sound.tick(game);

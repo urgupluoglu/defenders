@@ -558,3 +558,77 @@ a {
   color: #ffda8b;
   letter-spacing: 0.04em;
 }
+#clearProgress,
+#bossHealth {
+  display: block;
+  appearance: none;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  width: 100%;
+  height: 10px;
+  background: #081717;
+  --fill: linear-gradient(90deg, #c74438, #ff9561);
+}
+#clearProgress {
+  width: 84px;
+  height: 6px;
+  margin-top: 3px;
+  --fill: linear-gradient(90deg, #53c7a6, #ffe09a);
+}
+progress::-webkit-progress-bar {
+  background: #081717;
+}
+progress::-webkit-progress-value {
+  background: var(--fill);
+}
+progress::-moz-progress-bar {
+  background: var(--fill);
+}
+#bossPanel {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: grid;
+  gap: 5px;
+  width: min(32vw, 350px);
+  text-align: center;
+  padding: 7px 12px;
+  color: #ffe2ae;
+  border-color: #ef9c66;
+  font: bold 14px Georgia;
+  font-variant-numeric: tabular-nums;
+}
+#undo {
+  position: absolute;
+  pointer-events: auto;
+  right: 0;
+  bottom: calc(100% + 8px);
+  color: #182f2c;
+  background: #ffdf98;
+  border: 1px solid #fff1be;
+  box-shadow: 0 3px 9px #10262966;
+}
+#undo:hover {
+  background: #fff1be;
+}
+.defeatTip {
+  background: #ffffff09;
+  border-left: 3px solid #ffdc91;
+  padding: 9px 12px;
+  text-align: left;
+  line-height: 1.4;
+}
+.defeatTip strong {
+  color: #ffdc91;
+}
+@media (max-width: 980px) {
+  #bossPanel {
+    font-size: 12px;
+    padding: 5px;
+  }
+  #clearProgress {
+    width: 65px;
+  }
+}

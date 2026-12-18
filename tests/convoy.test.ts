@@ -1,3 +1,4 @@
+import { TICKS_PER_SECOND as Hz } from "../src/config";
 import { test, expect } from "vitest";
 import { battle } from "../src/battle";
 import { freshUnit } from "../src/types";
@@ -23,12 +24,15 @@ test("convoy can be won on Normal with a mixed formation", () => {
     [3, 10],
     [3, 20],
   ];
+  const preparation = g.prep;
   g.call();
-  for (let n = 0; n < 9000 && !g.end; n++) {
+  let n = 0;
+  for (; n < 11000 && !g.end; n++) {
     if (moves.length && g.deploy(moves[0][0], moves[0][1])) moves.shift();
     for (const u of g.units) if (u.id < 8) g.activate(u);
     g.tick();
   }
+  expect(preparation + n).toBeLessThan(300 * Hz);
   expect(g.end).toBe("Village defended");
   expect(g.cleared).toBe(g.schedule.length);
   expect(g.lanes.reduce((v, l) => v + l.kills, 0)).toBe(g.kills);

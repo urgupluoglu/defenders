@@ -1,5 +1,12 @@
 import { convoy, type Encounter } from "./encounters";
-import { stats, covers, cooldown, starts, schedule as quick } from "./config";
+import {
+  TICKS_PER_SECOND as Hz,
+  stats,
+  covers,
+  cooldown,
+  starts,
+  schedule as quick,
+} from "./config";
 import { freshUnit, type Difficulty, type Unit, type Battle } from "./types";
 export function battle(
   level: Difficulty = "Normal",
@@ -11,6 +18,7 @@ export function battle(
   const g: Battle = {
     call,
     deploy,
+    undo,
     sell,
     activate,
     tick,
@@ -27,7 +35,8 @@ export function battle(
     stage: 0,
     score: 0,
     gold: 300,
-    prep: 600,
+    prep: 20 * Hz,
+    bossBreak: 0,
     time: 0,
     paused: false,
     end: "",
@@ -53,7 +62,10 @@ export function battle(
     return u;
   }
   function call() {
-    if (!g.paused && !g.end) g.prep = 0;
+    if (!g.paused && !g.end) {
+      g.prep = 0;
+      g.bossBreak = 0;
+    }
   }
   function deploy(id: number, k: number) {
     if (
@@ -76,13 +88,21 @@ export function battle(
       )
     )
       return false;
-    add(id, x, lane, k);
+    g.placement = { unit: add(id, x, lane, k), remaining: 3 * Hz };
     g.gold -= stats[id][1];
+    return true;
+  }
+  function undo() {
+    const unit = g.placement?.unit;
+    if (!unit || !sell(unit)) return false;
+    // Keep the normal cooldown protection but refund the other half too.
+    g.gold += stats[unit.id][1] / 2;
     return true;
   }
   function sell(u: Unit) {
     if (g.paused || g.end || !g.units.includes(u) || u.id >= 8 || u.hp <= 0)
       return false;
+    if (g.placement?.unit === u) delete g.placement;
     if (u.cd > g.time) {
       sold[u.id].push(u.cd);
       sold[u.id].sort((a, b) => b - a);
@@ -96,6 +116,7 @@ export function battle(
     u.hp = Math.max(0, u.hp - d);
     u.hit = g.time;
     if (!u.hp) {
+      if (g.placement?.unit === u) delete g.placement;
       u.dead = g.time;
       if (u.id >= 8) {
         g.cleared++;
@@ -168,6 +189,7 @@ export function battle(
       g.paused ||
       g.end ||
       g.prep ||
+      g.bossBreak ||
       g.time < d.cd
     )
       return false;
@@ -203,11 +225,16 @@ export function battle(
       g.kills * 10 +
       100 * (6 - g.spent.size) +
       (reason === "Village defended"
-        ? 1000 + 5 * Math.floor((9000 - g.time) / 30)
+        ? 1000 + 5 * Math.floor(Math.max(0, 9000 - g.time) / 30)
         : 0);
   }
   function tick() {
     if (g.paused || g.end) return;
+    if (g.placement && --g.placement.remaining === 0) delete g.placement;
+    if (g.bossBreak) {
+      g.bossBreak--;
+      return;
+    }
     g.clock++;
     if (g.prep) {
       g.prep--;
@@ -319,7 +346,7 @@ export function battle(
       }
     }
     if (g.cleared === schedule.length) return finish("Village defended");
-    if (g.time >= 9000) finish("Time expired");
+    if (g.time === starts[5] * 30) g.bossBreak = 10 * Hz;
   }
   return g;
 }

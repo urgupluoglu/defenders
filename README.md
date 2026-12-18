@@ -1,16 +1,25 @@
-# Defenders · Briar Glen
+# Attila’s Army · v1.3
 
 [Play the demo](https://defenders-briar-glen.pages.dev/)
 
-![Briar Glen combat preview](public/preview.jpg)
+![Attila’s Army combat preview](public/preview.jpg)
 
 A personal browser game by Yusuf Urgupluoglu. Hold six lanes against the Orc Warlord with eight defenders. Play on a desktop or landscape tablet using a current browser with WebGL 2.
 
 ## How to play
 
-Pick a defender and an open tile. In Quick Play start with lanes 2, 4 and 6. Gold arrives over time and from kills. Use Undo within three seconds to reclaim the full cost of your most recent living defender. Select a deployed unit to see its range, use its ability or sell it for half price. Each dragon gate protects its lane once. Clear all enemies to win. Combat pauses for 10 seconds before the Warlord. Deploy reinforcements or choose Start boss now. The combat clock counts up and never ends a battle. The bar below it tracks enemies cleared across all six waves. The highlighted lane shows where the Warlord will enter. Watch his health above the field and check the battle report after a breach for a tip tailored to the attacker.
+Both encounters run at **1.30×** across six waves. A typical run takes about four to five minutes. The clock counts up and never ends a battle. The bar below it tracks enemies cleared.
 
-Choose Armored Convoy for a second battle. Start with Clubmen in lanes 1, 3 and 5, then support them with magic. All eight defenders are available. Each difficulty has an independent best score per encounter.
+- **Quick Play** — Start with Archers in lanes 2 and 4 and a Swordsman in lane 6.
+- **Armored Convoy** — Start with Clubmen in lanes 1, 3 and 5, then support them with magic.
+
+Pick a defender and an open tile. Gold comes from kills and regular income. You can undo your latest placement within three seconds for a full refund if the defender is still alive. Select a defender to see its range, activate its ability or sell it for half price.
+
+Each dragon gate protects its lane once. Before the Orc Warlord arrives, combat pauses for 10 seconds. Reinforce the highlighted lane with magic or choose **Start boss now**. Watch the Warlord’s health above the field. Clear every enemy to win.
+
+## Battle reports
+
+After a breach, the report suggests a tactic for the enemy that got through. Best scores are saved separately for each encounter and difficulty.
 
 Pause or finish a battle to see its local lane report. Damage and healing count actual HP changes in the target lane. Guard and Fortify contribute blocked damage. Gate kills and the Warlord are excluded from scored kills. Detailed lane data stays in memory and is discarded on the next battle. Only Quick Play supports opt-in aggregate statistics.
 
@@ -18,7 +27,7 @@ Pause or finish a battle to see its local lane report. Damage and healing count 
 
 Use Node 22.14 and npm. Run `npm ci`, then `npx playwright install chromium` on Linux or macOS. Windows uses installed Edge. Run `npm run dev` for local development or `npm run check` for Vitest, strict TypeScript, Vite and Playwright. Run `npm run preview` after building.
 
-React renders the menu, deck, HUD markup and feedback dialog. The TypeScript controller updates combat HUD elements directly. Babylon.js renders the battlefield. Combat runs independently at 30 ticks per second. See [measurements and replays](BASELINE.md).
+React renders the menu, deck, HUD markup and feedback dialog. The TypeScript controller updates combat HUD elements directly. Babylon.js renders the battlefield. Live battles run at 36 simulation ticks per second. The authored wave schedule and combat preview use 30 ticks per second. COMBAT_PACE sets the movement and attack rate independently of the wave number. See [measurements and replays](BASELINE.md).
 
 Run `npm run bake` to regenerate the packed 15 models and motions from the five CC0 files in tools/sources. The originals come from [KayKit Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf). Portraits are rendered from the current models. The compressed files in src/models are committed for immediate play.
 
@@ -36,7 +45,7 @@ Scores stay in the browser. The optional statistics checkbox sends difficulty, o
 
 ## Credits
 
-- Character models, equipment and motion adapted from [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) by Kay Lousberg, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Custom enemy heads, armor and equipment were added for Defenders.
+- Character models, equipment and motion adapted from [KayKit Adventurers](https://kaylousberg.itch.io/kaykit-adventurers) by Kay Lousberg, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Custom enemy heads, armor and equipment were added for Attila’s Army.
 - [Babylon.js](https://github.com/BabylonJS/Babylon.js) 8.31.0, copyright Babylon.js contributors, distributed under the [Apache License 2.0](public/Apache-2.0.txt).
 - The scenery, sound and music are generated in the browser.
 

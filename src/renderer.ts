@@ -618,7 +618,7 @@ export async function run(
         );
       tiles.push(new V(x, 0.05, z));
     }
-  mesh("Briar Glen", P, C, I, N);
+  mesh("Attila’s Army", P, C, I, N);
   let focus = new V(-1.08, 0, 0),
     angle = -0.646,
     elev = 0.524,
@@ -1005,7 +1005,7 @@ gl_FragColor=vec4(c,1.);
     for (const [second, , id] of game.schedule)
       if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
     document.querySelector("#brand b")!.textContent =
-      game.mode === "quick" ? "Briar Glen" : "Armored Convoy";
+      game.mode === "quick" ? "Attila’s Army" : "Armored Convoy";
     active = true;
     classes = 0;
     startMenu = false;

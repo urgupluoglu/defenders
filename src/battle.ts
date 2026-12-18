@@ -1,6 +1,7 @@
 import { convoy, type Encounter } from "./encounters";
 import {
   TICKS_PER_SECOND as Hz,
+  COMBAT_PACE,
   stats,
   covers,
   cooldown,
@@ -31,7 +32,7 @@ export function battle(
       healing: 0,
       blocked: 0,
     })),
-    speed: 1.1,
+    speed: (COMBAT_PACE * 30) / Hz,
     stage: 0,
     score: 0,
     gold: 300,
@@ -243,7 +244,6 @@ export function battle(
     let t = g.time++;
     if (g.time % 30 === 0) g.gold += 3;
     g.stage = starts.filter((s) => t >= s * 30).length - 1;
-    g.speed = (110 + 5 * g.stage) / 100;
     while (g.spawn < schedule.length && t === schedule[g.spawn][0] * 30) {
       let [, lane, id] = schedule[g.spawn++];
       add(id, 5, lane, -1);

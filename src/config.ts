@@ -1,5 +1,6 @@
 // Balance and spawn tables use 30 ticks per authored second. Play them 20% faster.
 export const TICKS_PER_SECOND = 36;
+export const COMBAT_PACE = 1.3;
 export type Stats = [
   hp: number,
   gold: number,

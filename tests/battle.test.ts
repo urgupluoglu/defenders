@@ -10,11 +10,13 @@ for (const r of release)
     const preparation = g.prep;
     g.call();
     const points = [];
-    for (let i = 0; i < 9000 && !g.end; i++) {
+    for (let i = 0; i < 300 * Hz && !g.end; i++) {
       if (g.bossBreak) g.call();
       for (const [time, id, k] of r.inputs)
         if (time === i) expect(g.deploy(id, k)).toBe(true);
       g.tick();
+      if (g.time % 900 === 0 || g.end)
+        expect((g.speed * Hz) / 30).toBeCloseTo(1.3);
       if (g.time % 900 === 0 || g.end)
         points.push([
           g.time,
@@ -26,6 +28,9 @@ for (const r of release)
           g.end,
         ]);
     }
+    expect(g.end).toBe(
+      r.level === "Hard" ? "Village breached" : "Village defended",
+    );
     expect(preparation + g.time + 10 * Hz).toBeLessThan(300 * Hz);
     expect(points).toEqual(r.checkpoints);
   });

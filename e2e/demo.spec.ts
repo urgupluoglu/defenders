@@ -37,6 +37,7 @@ for (const touch of [false, true])
       else await p.mouse.click(600, 350);
       await expect(p.locator("#gold")).toHaveText("240");
       await press("#call");
+      await expect(p.locator("#wave")).toHaveText("1.30×");
       await press("#pause");
       const time = await p.innerText("#timer");
       await p.waitForTimeout(1100);
@@ -206,7 +207,12 @@ test("v1.3 menu spacing, readable Skip and real feedback submission", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator(".version")).toHaveText("v1.3");
+  await expect(page.locator("#welcome .version")).toHaveText("v1.3");
+  await expect(page.locator("#welcome .version")).toHaveCSS(
+    "text-transform",
+    "none",
+  );
+  await expect(page.locator("#welcome b").first()).toHaveText("Attila’s Army");
   const give = page.locator("#welcome .feedback");
   await give.hover();
   const top = await page.locator("#watch").boundingBox(),

@@ -554,6 +554,7 @@ a {
   border-color: #efc579;
 }
 .version {
+  text-transform: none;
   font: 600 12px system-ui;
   color: #ffda8b;
   letter-spacing: 0.04em;

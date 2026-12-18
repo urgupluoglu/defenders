@@ -2,7 +2,7 @@ import { useState, useRef } from "react";
 import { report } from "./reporting";
 import { createRoot } from "react-dom/client";
 import { useEffect } from "react";
-import { roles, stats } from "./config";
+import { COMBAT_PACE, roles, stats } from "./config";
 import { boot } from "./boot";
 import "./style.css";
 function App() {
@@ -17,7 +17,7 @@ function App() {
         <section>
           <div id="brand">
             <small>Defenders</small>
-            <b>Briar Glen</b>
+            <b>Attila’s Army</b>
             <div id="threat" style={{ fontSize: 12, color: "#ffdc91" }}></div>
           </div>
           <div>
@@ -36,7 +36,7 @@ function App() {
           </div>
           <div>
             <small>Pace</small>
-            <b id="wave">1.32×</b>
+            <b id="wave">{COMBAT_PACE.toFixed(2)}×</b>
           </div>
         </section>
         <nav>
@@ -76,7 +76,9 @@ function App() {
       <div id="hint" hidden></div>
       <div id="shade" hidden>
         <section>
-          <small>Defenders · Briar Glen · v1.3</small>
+          <small>
+            Defenders · Attila’s Army · <span className="version">v1.3</span>
+          </small>
           <b id="result"></b>
           <p id="summary"></p>
           <div id="lane-report" />
@@ -95,8 +97,8 @@ function App() {
 
       <button id="exitPreview">← Back to menu</button>
       <main id="portable" hidden>
-        <h1>Defenders</h1>
-        <img loading="lazy" src="preview.jpg" alt="The battle for Briar Glen" />
+        <h1>Attila’s Army</h1>
+        <img loading="lazy" src="preview.jpg" alt="Attila’s Army in battle" />
         <p id="deviceMessage">Play on a desktop or landscape tablet.</p>
         <button id="copyLink">Copy game link</button>
         <p id="copyStatus"></p>
@@ -115,7 +117,7 @@ function Menu() {
         <small>
           Defenders · Quick demo · <span className="version">v1.3</span>
         </small>
-        <b>Briar Glen</b>
+        <b>Attila’s Army</b>
         <label>
           Battle{" "}
           <select

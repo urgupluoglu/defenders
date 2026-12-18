@@ -15,6 +15,18 @@ Run `node tools/profile.mjs ../release` with release-v1 extracted into a sibling
 
 The candidate transferred about 181 KB more and started 438 ms later in this sample. A single run cannot establish a trend or rule out leaks. Repeat on a physical tablet and a throttled connection before making performance claims. Touch emulation checks controls only.
 
-## Replay comparison
+## Historical replay comparison
 
-The input ticks and expected checkpoints in tests/release.json were recorded from the released simulation at aee8a54. All three replays match at 30-second intervals and at completion. Easy wins at tick 8019 with 2370 points. Normal wins at 8495 with 2190. Hard loses at 8740 with 1110. These fixtures protect existing balance and do not assess difficulty for people.
+At commit aee8a54, Easy won at tick 8019 with 2370 points, Normal won at 8495 with 2190, and Hard lost at 8740 with 1110.
+
+## Attila’s Army · v1.3 replay checks
+
+The fixed 1.30× pace changes when gold becomes available. The updated Quick Play fixtures in [tests/release.json](tests/release.json) retain the same formations and delay four placements across the three runs. Tests compare checkpoints every 900 combat ticks and at completion.
+
+| Difficulty | Outcome | Combat ticks | Score | Time including preparation and boss break |
+| --- | --- | ---: | ---: | ---: |
+| Easy | Defended | 8201 | 2340 | 4:18 |
+| Normal | Defended | 8810 | 2140 | 4:35 |
+| Hard | Breached | 9115 | 1110 | 4:43 |
+
+Times use 36 ticks per second plus 20 seconds of preparation and 10 seconds of planning. These scripted runs check balance regressions. Player decisions and manual pauses can change the duration.

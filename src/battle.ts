@@ -1,6 +1,11 @@
-import { stats, covers, cooldown, starts, schedule } from "./config";
+import { convoy, type Encounter } from "./encounters";
+import { stats, covers, cooldown, starts, schedule as quick } from "./config";
 import { freshUnit, type Difficulty, type Unit, type Battle } from "./types";
-export function battle(level: Difficulty = "Normal") {
+export function battle(
+  level: Difficulty = "Normal",
+  mode: Encounter = "quick",
+) {
+  const schedule = mode === "quick" ? quick : convoy;
   const mult = { Easy: 0.8, Normal: 1, Hard: 1.2 }[level],
     sold = Array.from({ length: 8 }, (): number[] => []);
   const g: Battle = {
@@ -10,6 +15,14 @@ export function battle(level: Difficulty = "Normal") {
     activate,
     tick,
     level,
+    mode,
+    schedule,
+    lanes: Array.from({ length: 6 }, () => ({
+      kills: 0,
+      damage: 0,
+      healing: 0,
+      blocked: 0,
+    })),
     speed: 1.1,
     stage: 0,
     score: 0,
@@ -79,6 +92,7 @@ export function battle(level: Difficulty = "Normal") {
     return true;
   }
   function hit(u: Unit, d: number, gate = false) {
+    if (u.id >= 8 && !gate) g.lanes[u.lane].damage += Math.min(u.hp, d);
     u.hp = Math.max(0, u.hp - d);
     u.hit = g.time;
     if (!u.hp) {
@@ -87,6 +101,7 @@ export function battle(level: Difficulty = "Normal") {
         g.cleared++;
         if (!gate && u.id !== 14) {
           g.kills++;
+          g.lanes[u.lane].kills++;
           g.gold += stats[u.id][6]!;
         }
       }
@@ -124,6 +139,7 @@ export function battle(level: Difficulty = "Normal") {
   }
 
   function heal(a: Unit, n: number) {
+    if (a.id < 8) g.lanes[a.lane].healing += Math.min(n, a.max - a.hp);
     a.hp = Math.min(a.max, a.hp + n);
     a.healed = g.time;
   }
@@ -275,17 +291,22 @@ export function battle(level: Difficulty = "Normal") {
           e.target = target.x;
           e.ready = t + Math.round(30 / g.speed);
         }
-        if (g.time - e.attack === 8)
-          hit(
-            target,
-            spec[2] *
-              mult *
-              (e.id === 14 && e.hp < e.max / 2 ? 1.25 : 1) *
-              (target.guard > t ? (target.id === 6 ? 0 : 0.5) : 1),
-          );
+        if (g.time - e.attack === 8) {
+          const incoming =
+            spec[2] * mult * (e.id === 14 && e.hp < e.max / 2 ? 1.25 : 1);
+          const damage =
+            incoming * (target.guard > t ? (target.id === 6 ? 0 : 0.5) : 1);
+          g.lanes[target.lane].blocked += incoming - damage;
+          hit(target, damage);
+        }
       } else e.x -= (spec[5]! * g.speed * (e.slow > t ? 0.7 : 1)) / 30;
       if (e.x <= -5) {
-        if (g.spent.has(e.lane)) return finish("Village breached");
+        const event = { lane: e.lane, enemy: e.id, tick: g.time };
+        if (g.spent.has(e.lane)) {
+          g.breach = event;
+          return finish("Village breached");
+        }
+        g.firstGate ??= event;
         g.spent.add(e.lane);
         g.events.push({ lane: e.lane, t: g.time });
         for (let other of enemies)

@@ -477,3 +477,71 @@ a {
     min-height: 44px;
   }
 }
+#shade section {
+  max-height: 96vh;
+  overflow: auto;
+  width: min(94vw, 560px);
+  padding: clamp(12px, 2.4vh, 24px);
+}
+#shade #summary {
+  text-wrap: balance;
+  line-height: 1.45;
+  margin: 6px auto 12px;
+  font-size: 14px;
+}
+#lane-report {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#lane-report table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+#lane-report caption {
+  color: #ffdc91;
+  text-align: left;
+  font: 21px Georgia;
+  margin-bottom: 6px;
+}
+#lane-report td,
+#lane-report th {
+  padding: 5px 7px;
+  border-bottom: 1px solid #ffffff18;
+}
+#lane-report th:first-child {
+  text-align: left;
+}
+#lane-report thead,
+#lane-report tbody tr:last-child {
+  color: #ffdc91;
+  background: #071e1c66;
+}
+#lane-report td:last-child {
+  color: #99edc7;
+}
+#lane-report td.spent {
+  color: #ffa07e;
+}
+#lane-report .highlight {
+  margin: 10px 0;
+  color: #ffdc91;
+}
+#lane-report .report-note {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #c1d9cf;
+  margin-bottom: 8px;
+}
+@media (max-height: 610px) {
+  #lane-report td,
+  #lane-report th {
+    padding: 2px 6px;
+  }
+  #shade b {
+    font-size: 23px;
+  }
+  #lane-report .highlight {
+    margin: 5px 0;
+  }
+}

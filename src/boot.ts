@@ -2,6 +2,7 @@ import { loadOpening } from "./models";
 import { report } from "./reporting";
 export function controls() {
   return {
+    encounter: document.querySelector<HTMLSelectElement>("#encounter")!,
     field: document.querySelector<HTMLCanvasElement>("#field")!,
     bar: document.querySelector<HTMLCanvasElement>("#bar")!,
     threat: document.querySelector<HTMLElement>("#threat")!,

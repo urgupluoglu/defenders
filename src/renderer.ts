@@ -6,7 +6,8 @@ import { paintBattle } from "./effects";
 
 import * as B from "./engine";
 import { templates, loadAll, loadModel } from "./models";
-import { schedule } from "./config";
+import { names, saveBest } from "./encounters";
+import { mountReport } from "./reportView";
 import type { controls } from "./boot";
 import { roles, stats, sideRange, powers, traits, how } from "./config";
 import { battle } from "./battle";
@@ -666,10 +667,11 @@ export async function run(
   let hover = -1;
   let classes = 0,
     active = false;
+  const showReport = mountReport(document.getElementById("lane-report")!);
   function record(result: string) {
     if (!active) return;
     active = false;
-    if (consent.checked)
+    if (consent.checked && game.mode === "quick")
       report({
         kind: "stats",
         level: game.level,
@@ -989,7 +991,15 @@ gl_FragColor=vec4(c,1.);
   function startBattle() {
     celebrate = 0;
     hover = -1;
-    game = battle(difficulty.value as Difficulty);
+    game = battle(
+      difficulty.value as Difficulty,
+      ui.encounter.value === "convoy" ? "convoy" : "quick",
+    );
+    upcoming.clear();
+    for (const [second, , id] of game.schedule)
+      if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
+    document.querySelector("#brand b")!.textContent =
+      game.mode === "quick" ? "Briar Glen" : "Armored Convoy";
     active = true;
     classes = 0;
     startMenu = false;
@@ -1059,7 +1069,9 @@ gl_FragColor=vec4(c,1.);
         choice >= 0
           ? roles[choice] + " · Range " + stats[choice][4]
           : game.prep
-            ? "Protect lanes 2, 4 and 6"
+            ? game.mode === "convoy"
+              ? "Protect lanes 1, 3 and 5"
+              : "Protect lanes 2, 4 and 6"
             : "Hold the village",
       );
       update(
@@ -1092,29 +1104,21 @@ gl_FragColor=vec4(c,1.);
     shade.hidden = !(game.paused || game.end);
     resume.hidden = !!game.end;
     result.textContent = game.end || "Paused";
+    if (!shade.hidden) showReport(game);
     summary.textContent =
+      names[game.mode] +
+      " · " +
+      game.level +
+      " · " +
       game.kills +
       " defender kills · " +
       (6 - game.spent.size) +
       " gates remaining";
     if (game.end) {
       record(game.end);
-      let best = game.score,
-        gates = 6 - game.spent.size;
+      let best = game.score;
       try {
-        let old = JSON.parse(
-          localStorage.getItem("briar-v6-" + game.level) || "null",
-        );
-        if (
-          !old ||
-          old.score < best ||
-          (old.score === best && old.gates < gates)
-        )
-          localStorage.setItem(
-            "briar-v6-" + game.level,
-            JSON.stringify({ score: best, gates }),
-          );
-        else best = old.score;
+        best = saveBest(game, localStorage);
       } catch {}
       summary.textContent += " · Score " + game.score + " · Best " + best;
     }
@@ -1194,7 +1198,9 @@ gl_FragColor=vec4(c,1.);
         ? choice >= 0
           ? "Tap a highlighted lane to deploy."
           : allies.length < 3
-            ? "Try Archers in lanes 2 and 4, then a Swordsman in lane 6."
+            ? game.mode === "convoy"
+              ? "Try Clubmen in lanes 1, 3 and 5."
+              : "Try Archers in lanes 2 and 4, then a Swordsman in lane 6."
             : "Call the first wave or wait for the countdown."
         : allies.some((u) => u.cd <= game.time)
           ? "Select a ✦ defender and tap its ability when a target is in range."
@@ -1217,7 +1223,9 @@ gl_FragColor=vec4(c,1.);
       update(
         threat,
         game.prep
-          ? "8 goblins · Lanes 2, 4, 6"
+          ? game.mode === "convoy"
+            ? "Armor · Lanes 1, 3, 5"
+            : "8 goblins · Lanes 2, 4, 6"
           : boss
             ? "Orc Warlord · " +
               Math.ceil(boss.hp) +
@@ -1227,14 +1235,18 @@ gl_FragColor=vec4(c,1.);
               : game.stage === 5
                 ? "Clear remaining enemies"
                 : game.cleared +
-                  " / 73 cleared · " +
-                  [
-                    "Goblins",
-                    "Orc reinforcements",
-                    "Enemy archers",
-                    "Troll shamans",
-                    "Trolls",
-                  ][game.stage],
+                  " / " +
+                  game.schedule.length +
+                  " cleared · " +
+                  (game.mode === "convoy"
+                    ? ["Vanguard", "Convoy", "Flankers", "Shamans", "Trolls"]
+                    : [
+                        "Goblins",
+                        "Orc reinforcements",
+                        "Enemy archers",
+                        "Troll shamans",
+                        "Trolls",
+                      ])[game.stage],
       );
     }
     if (
@@ -1340,8 +1352,6 @@ gl_FragColor=vec4(c,1.);
   let accum = 0;
   // Load each enemy 20 seconds before its first appearance. Never simulate an invisible enemy.
   const upcoming = new Map<number, number>();
-  for (const [second, , id] of schedule)
-    if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
   let retryAt = 0;
   function ready() {
     let blocked = false;

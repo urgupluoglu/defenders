@@ -168,3 +168,29 @@ test("touch guard activation cannot remove a defender", async ({
   await expect(p.locator("#sell")).toHaveText("Confirm +30");
   await p.close();
 });
+test("convoy report, pause, privacy and return to Quick Play", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/report")) requests.push(req.url());
+  });
+  await page.goto("/");
+  await expect(page.locator("#encounter")).toHaveValue("quick");
+  await page.check("#consent");
+  await page.selectOption("#encounter", "convoy");
+  await page.click("#begin");
+  await expect(page.locator("#threat")).toContainText("1, 3, 5");
+  await expect(page.locator("#cards button:enabled")).toHaveCount(8);
+  await page.click("#call");
+  await page.click("#pause");
+  await expect(page.locator("#summary")).toContainText("Armored Convoy");
+  await expect(page.locator("#lane-report tbody tr")).toHaveCount(7);
+  await page.click("#resume");
+  await page.click("#pause");
+  await page.click("#retry");
+  await page.selectOption("#encounter", "quick");
+  await page.click("#begin");
+  await expect(page.locator("#threat")).toContainText("2, 4, 6");
+  expect(requests).toEqual([]);
+});

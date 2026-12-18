@@ -63,6 +63,7 @@ function App() {
           <small>Defenders · Briar Glen</small>
           <b id="result"></b>
           <p id="summary"></p>
+          <div id="lane-report" />
           <button id="resume">Resume</button>
           <button className="feedback">Feedback</button>
           <button id="retry">Restart</button>
@@ -94,14 +95,27 @@ function App() {
 createRoot(document.getElementById("root")!).render(<App />);
 
 function Menu() {
+  const [mode, setMode] = useState("quick");
   return (
     <div id="welcome" hidden>
       <section>
         <small>Defenders · Five-minute demo</small>
         <b>Briar Glen</b>
-        <p>
-          Defend six lanes. Each dragon gate stops one breach. Defeat the Orc
-          Warlord and clear the field before time runs out.
+        <label>
+          Battle{" "}
+          <select
+            id="encounter"
+            value={mode}
+            onChange={(e) => setMode(e.target.value)}
+          >
+            <option value="quick">Quick Play</option>
+            <option value="convoy">Armored Convoy</option>
+          </select>
+        </label>
+        <p id="briefing">
+          {mode === "quick"
+            ? "Defend six lanes. Each dragon gate stops one breach. Defeat the Orc Warlord and clear the field before time runs out."
+            : "Hold lanes 1, 3 and 5 first. Clubmen crush armor. Use magic against packed escorts and prepare lane 4 for the Warlord."}
         </p>
         <label>
           Graphics{" "}
@@ -130,8 +144,15 @@ function Menu() {
           <input id="audioOn" type="checkbox" /> Music and sound
         </label>
         <label>
-          <input id="consent" type="checkbox" autoComplete="off" /> Share
-          anonymous game stats
+          <input
+            id="consent"
+            disabled={mode === "convoy"}
+            type="checkbox"
+            autoComplete="off"
+          />{" "}
+          {mode === "convoy"
+            ? "Challenge stats stay on this device"
+            : "Share anonymous game stats"}
         </label>
         <button id="begin">Prepare defenses</button>
         <button id="watch">Watch combat preview</button>

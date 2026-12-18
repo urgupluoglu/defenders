@@ -1,4 +1,4 @@
-import { covers, schedule, powers } from "./config";
+import { covers, powers } from "./config";
 import type { Battle, Unit } from "./types";
 type Point = { x: number; y: number };
 export function paintBattle(
@@ -349,7 +349,7 @@ export function paintBattle(
     rangePaint();
     for (let j = 0; j < 6; j++) {
       let z = j - 2.5,
-        soon = schedule
+        soon = game.schedule
           .slice(game.spawn)
           .some(
             ([t, l]) =>

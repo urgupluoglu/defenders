@@ -8,7 +8,11 @@ A personal browser game by Yusuf Urgupluoglu. Hold six lanes against the Orc War
 
 ## How to play
 
-Pick a defender and an open tile. Start with lanes 2, 4 and 6. Gold arrives over time and from kills. Select a deployed unit to see its range, use its ability or sell it for half price. Each dragon gate protects its lane once. Clear all enemies before the timer expires.
+Pick a defender and an open tile. In Quick Play start with lanes 2, 4 and 6. Gold arrives over time and from kills. Select a deployed unit to see its range, use its ability or sell it for half price. Each dragon gate protects its lane once. Clear all enemies before the timer expires.
+
+Choose Armored Convoy for a second five-minute battle. Start with Clubmen in lanes 1, 3 and 5, then support them with magic. All eight defenders are available. Each difficulty has an independent best score per encounter.
+
+Pause or finish a battle to see its local lane report. Damage and healing count actual HP changes in the target lane. Guard and Fortify contribute blocked damage. Gate kills and the Warlord are excluded from scored kills. Detailed lane data stays in memory and is discarded on the next battle. Only Quick Play supports opt-in aggregate statistics.
 
 ## Development
 

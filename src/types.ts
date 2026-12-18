@@ -62,7 +62,18 @@ export function freshUnit(
     volley: 0,
   };
 }
+export interface LaneStats {
+  kills: number;
+  damage: number;
+  healing: number;
+  blocked: number;
+}
 export interface Battle {
+  mode: import("./encounters").Encounter;
+  schedule: typeof import("./config").schedule;
+  lanes: LaneStats[];
+  firstGate?: { lane: number; enemy: number; tick: number };
+  breach?: { lane: number; enemy: number; tick: number };
   level: Difficulty;
   speed: number;
   stage: number;

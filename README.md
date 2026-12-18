@@ -1,6 +1,6 @@
 # Attila’s Army · v1.3
 
-[Play the demo](https://defenders-briar-glen.pages.dev/)
+[Play Attila’s Army](https://defenders-attilas-army.pages.dev/)
 
 ![Attila’s Army combat preview](public/preview.jpg)
 
@@ -31,7 +31,7 @@ React renders the menu, deck, HUD markup and feedback dialog. The TypeScript con
 
 Run `npm run bake` to regenerate the packed 15 models and motions from the five CC0 files in tools/sources. The originals come from [KayKit Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf). Portraits are rendered from the current models. The compressed files in src/models are committed for immediate play.
 
-Pull requests build a downloadable static preview with the reporting worker excluded. Use a separate preview site without production bindings. After review only, publish dist/ to Cloudflare Pages with the REPORTS KV binding for optional online reports. Keep the prior Pages deployment for rollback.
+Pull requests build a downloadable static preview with the reporting worker excluded. Use a separate preview site without production bindings. After review only, publish dist/ to the defenders-attilas-army Cloudflare Pages project with the REPORTS KV binding for optional online reports. Keep the prior Pages deployment for rollback.
 
 ## Graphics
 

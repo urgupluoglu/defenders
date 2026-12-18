@@ -55,7 +55,7 @@ export function controls() {
 }
 export async function boot() {
   const { portable, deviceMessage, copyLink, copyStatus } = controls();
-  const gameURL = "https://defenders-briar-glen.pages.dev/";
+  const gameURL = "https://defenders-attilas-army.pages.dev/";
   copyLink.onclick = async () => {
     try {
       await navigator.clipboard.writeText(gameURL);

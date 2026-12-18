@@ -194,3 +194,28 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
   await expect(page.locator("#threat")).toContainText("2, 4, 6");
   expect(requests).toEqual([]);
 });
+test("v1.1 menu spacing, readable Skip and real feedback submission", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".version")).toHaveText("v1.1");
+  const give = page.locator("#welcome .feedback");
+  await give.hover();
+  const top = await page.locator("#watch").boundingBox(),
+    bottom = await give.boundingBox();
+  expect(bottom!.y - top!.y - top!.height).toBeGreaterThanOrEqual(12);
+  await give.click();
+  await page.selectOption("[name=pace]", "right");
+  await page.selectOption("[name=focus]", "controls");
+  await page.click("#sendReport");
+  await expect(page.locator("#reportStatus")).toContainText(
+    "Saved on the local preview server",
+  );
+  await page.click("#dismiss");
+  await page.click("#begin");
+  await page.hover("#skipGuide");
+  await expect(page.locator("#skipGuide")).toHaveCSS(
+    "color",
+    "rgb(255, 255, 255)",
+  );
+});

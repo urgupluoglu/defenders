@@ -545,3 +545,16 @@ a {
     margin: 5px 0;
   }
 }
+#welcome .feedback {
+  margin-top: 16px;
+}
+#lesson #skipGuide:is(:hover, :focus-visible) {
+  color: #fff;
+  background: #386058;
+  border-color: #efc579;
+}
+.version {
+  font: 600 12px system-ui;
+  color: #ffda8b;
+  letter-spacing: 0.04em;
+}

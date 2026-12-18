@@ -60,7 +60,7 @@ function App() {
       <div id="hint" hidden></div>
       <div id="shade" hidden>
         <section>
-          <small>Defenders · Briar Glen</small>
+          <small>Defenders · Briar Glen · v1.1</small>
           <b id="result"></b>
           <p id="summary"></p>
           <div id="lane-report" />
@@ -99,7 +99,9 @@ function Menu() {
   return (
     <div id="welcome" hidden>
       <section>
-        <small>Defenders · Five-minute demo</small>
+        <small>
+          Defenders · Five-minute demo · <span className="version">v1.1</span>
+        </small>
         <b>Briar Glen</b>
         <label>
           Battle{" "}
@@ -180,9 +182,9 @@ function Menu() {
 }
 function Feedback() {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">(
-    "idle",
-  );
+  const [state, setState] = useState<
+    "idle" | "sending" | "sent" | "local" | "busy" | "failed"
+  >("idle");
   useEffect(() => {
     const buttons = document.querySelectorAll<HTMLButtonElement>(".feedback");
     const open = () => {
@@ -209,7 +211,15 @@ function Feedback() {
               kind: "feedback",
               ...Object.fromEntries(new FormData(e.currentTarget)),
             });
-            setState(res.status === 204 ? "sent" : "failed");
+            setState(
+              res.status === 204
+                ? res.headers.get("X-Report-Store") === "local"
+                  ? "local"
+                  : "sent"
+                : res.status === 429
+                  ? "busy"
+                  : "failed",
+            );
           } catch {
             setState("failed");
           }
@@ -237,10 +247,12 @@ function Feedback() {
           </select>
         </label>
         <button
-          disabled={state === "sending" || state === "sent"}
+          disabled={
+            state === "sending" || state === "sent" || state === "local"
+          }
           id="sendReport"
         >
-          Send feedback
+          {state === "sending" ? "Sending…" : "Send feedback"}
         </button>
         <button
           type="button"
@@ -250,11 +262,15 @@ function Feedback() {
           Close
         </button>
         <p id="reportStatus" role="status">
-          {state === "sent"
-            ? "Thanks for playing and sharing your feedback!"
-            : state === "failed"
-              ? "Could not send feedback. Please try again later."
-              : ""}
+          {state === "local"
+            ? "Saved on the local preview server. No data was sent to Cloudflare."
+            : state === "busy"
+              ? "Too many requests. Try again in one minute."
+              : state === "sent"
+                ? "Thanks for playing and sharing your feedback!"
+                : state === "failed"
+                  ? "Could not send feedback. Please try again later."
+                  : ""}
         </p>
       </form>
     </dialog>

@@ -30,6 +30,8 @@ Auto starts in Performance on devices reporting four or fewer logical processors
 
 ## Data
 
+Vite dev and preview run the same report handler with local files in ~/.defenders/preview. Expired local reports are removed on the next write. Cloudflare production uses the REPORTS KV binding. Deploy the full dist directory including _worker.js and _routes.json.
+
 Scores stay in the browser. The optional statistics checkbox sends difficulty, outcome, minute reached and an eight-bit class selection mask at the end of a run. Feedback is an independent two-question survey. No free text, cookies or player identifiers are included. Cloudflare processes network requests. The worker uses IP addresses temporarily in memory for best-effort rate limiting. Reports are private, expire after 30 days and can be counted via the owner's Workers KV dashboard. No public read endpoint is provided.
 
 ## Credits

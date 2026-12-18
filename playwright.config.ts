@@ -10,6 +10,7 @@ export default defineConfig({
     launchOptions: { args: ["--enable-unsafe-swiftshader"] },
   },
   webServer: {
+    env: { DEFENDERS_TEST_DIR: process.cwd() + "/test-results/reports" },
     command: "npm run preview -- --host 127.0.0.1 --strictPort",
     url: "http://127.0.0.1:4173",
   },

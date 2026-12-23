@@ -4,7 +4,7 @@
 
 ![Attila’s Army combat preview](public/preview.jpg)
 
-A personal browser game by Yusuf Urgupluoglu. Hold six lanes against the Orc Warlord with eight defenders. Play on a desktop or landscape tablet using a current browser with WebGL 2.
+A personal browser game by Yusuf Urgupluoglu. Hold six lanes against the Orc Warlord with Attila and eight defenders. Play on a desktop or landscape tablet using a current browser with WebGL 2.
 
 ## How to play
 
@@ -63,6 +63,6 @@ Scores stay in the browser. The optional statistics checkbox sends difficulty, o
 
 ## Phase 10 visual review
 
-Run `node tools/compare.mjs comparison.png battlefield.jpg` to capture a fixed six-unit scene at tick 300 with the comparison camera, and the opening battlefield at the normal camera angle. The script checks tile centers at three viewport sizes. Empty lists mean that every center hit the intended tile and the input canvas. Run `node tools/portraits.mjs` to regenerate all 16 unit portraits from the game models after a bake. Both tools use local Vite servers and Playwright.
+Run `node tools/compare.mjs comparison.png battlefield.jpg` to capture a fixed six-unit scene at tick 300 with the comparison camera, and the opening battlefield at the normal camera angle. The script checks tile centers at three viewport sizes. Empty lists mean that every center hit the intended tile and the input canvas. Run `node tools/portraits.mjs` to regenerate all 16 unit portraits from the game models after a bake. Run `node tools/social.mjs` to regenerate the sharing image. These tools use local Vite servers and Playwright.
 
 On the Phase 9 desktop setup, the Phase 10 development sample reached placement in 1.96 s at 2.81 MB transferred. Opening, crowd and Warlord p95 frame times were 18.4, 19.4 and 18.1 ms. The 60-second synthetic 90-unit run recorded 3599 frames, 20.7 ms p95 and 193 median draws, compared with 20.3 ms and 183 draws in Phase 9 Auto. This sample predates final projectile, scenery and portrait tweaks. Verify class recognition without labels, foot contact during slowed movement, crowded effect readability and physical tablet interaction with playtesters.

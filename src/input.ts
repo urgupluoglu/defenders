@@ -35,7 +35,7 @@ export function bindPointer(
     }
   };
   field.onpointerup = (e) => {
-    if (!moved) select(touchPick(e.clientX, e.clientY));
+    if (last && !moved) select(touchPick(e.clientX, e.clientY));
     last = null;
   };
   field.onpointercancel = () => (last = null);

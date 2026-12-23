@@ -1186,12 +1186,17 @@ gl_FragColor=vec4(c,1.);
       );
     return false;
   }
-  addEventListener("pointerdown", () => {
-    if (arrival > 0) {
+  // The tap that skips the entrance must not also reach the battlefield.
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      if (arrival <= 0 || game.paused) return;
+      e.stopPropagation();
       captionLeft = Math.min(captionLeft, 0.01);
       release();
-    }
-  });
+    },
+    true,
+  );
   const chief = document.querySelector<HTMLButtonElement>("#hero")!,
     chiefState = chief.querySelector("em")!;
   // Whole seconds until Attila can be placed or moved. Planning has no cooldown.

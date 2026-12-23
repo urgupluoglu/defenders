@@ -1,4 +1,13 @@
-import { bossLane, covers, powers } from "./config";
+import {
+  bossLane,
+  covers,
+  hero,
+  inAura,
+  isEnemy,
+  powers,
+  slam,
+  UnitId,
+} from "./config";
 import type { Battle, Unit } from "./types";
 type Point = { x: number; y: number };
 export function paintBattle(
@@ -15,11 +24,27 @@ export function paintBattle(
     preview: boolean;
     less: boolean;
     chimneys: { x: number; y: number; z: number }[];
+    // Where a unit is drawn while it runs or is pushed back.
+    at: (u: Unit) => { x: number; lane: number };
+    // Seconds since Attila landed and since victory, or negative.
+    landed: number;
+    won: number;
   },
 ) {
-  const { choice, selected, hover, zoom, sceneTime, preview, less } = view;
+  const {
+    choice,
+    selected,
+    hover,
+    zoom,
+    sceneTime,
+    preview,
+    less,
+    at,
+    landed,
+    won,
+  } = view;
   const unitAt = (k: number) =>
-    game.units.find((u) => u.k === k && u.id < 8 && u.hp);
+    game.units.find((u) => u.k === k && !isEnemy(u.id) && u.hp);
   function rangePaint() {
     let d: Pick<Unit, "id" | "x" | "lane"> | undefined = unitAt(selected);
     if (choice >= 0 && hover >= 0)
@@ -29,14 +54,21 @@ export function paintBattle(
       let dx = v.x - d.x,
         dz = v.z - d.lane + 2.5,
         origin = !dx && !dz;
-      if (!origin && !covers(d.id, dx, dz)) continue;
+      const chief = d.id === UnitId.Attila,
+        lunge = chief && !dz && dx > 0 && dx <= hero.chargeReach;
+      if (!origin && !(chief ? inAura(dx, dz) || lunge : covers(d.id, dx, dz)))
+        continue;
       let color = origin
         ? "#fff5b0"
-        : d.id === 7
-          ? "#3ef6ac"
-          : dz
-            ? "#58dfff"
-            : "#ffce4d";
+        : chief
+          ? inAura(dx, dz)
+            ? "#ffce4d"
+            : "#ff9155"
+          : d.id === 7
+            ? "#3ef6ac"
+            : dz
+              ? "#58dfff"
+              : "#ffce4d";
       ctx.beginPath();
       for (let [x, z] of [
         [-0.46, -0.46],
@@ -48,7 +80,7 @@ export function paintBattle(
         ctx.lineTo(a.x, a.y);
       }
       ctx.closePath();
-      ctx.fillStyle = color + "62";
+      ctx.fillStyle = color + (chief ? (origin ? "18" : "3c") : "62");
       ctx.fill();
       ctx.strokeStyle = color;
       ctx.lineWidth = origin ? 3 : 1.6;
@@ -143,12 +175,12 @@ export function paintBattle(
       ctx.globalAlpha = 0.48;
     }
     for (let u of game.units) {
-      let z = u.lane - 2.5,
-        p = project(u.x, 0.51, z),
-        feet = project(u.x, 0.09, z),
+      let z = at(u).lane - 2.5,
+        p = project(at(u).x, 0.51, z),
+        feet = project(at(u).x, 0.09, z),
         t = sceneTime - u.attack,
         id = u.id,
-        dir = id < 8 ? 1 : -1;
+        dir = !isEnemy(id) ? 1 : -1;
       let co = id === 4 ? ember : id === 5 ? frost : id === 7 ? mint : golden;
       if (u.dead !== null) {
         sparks(p, co, (sceneTime - u.dead) / 18);
@@ -159,7 +191,11 @@ export function paintBattle(
           const a = (Math.PI * i) / 3;
           line(
             feet,
-            project(u.x + 0.31 * Math.cos(a), 0.069, z + 0.31 * Math.sin(a)),
+            project(
+              at(u).x + 0.31 * Math.cos(a),
+              0.069,
+              z + 0.31 * Math.sin(a),
+            ),
             "#a6f6ff",
             2,
           );
@@ -184,7 +220,7 @@ export function paintBattle(
         for (let i = 0; i < 3; i++) {
           let q = i * 2.094 + sceneTime * 0.17;
           diamond(
-            project(u.x + 0.31 * Math.cos(q), 1.2, z + 0.28 * Math.sin(q)),
+            project(at(u).x + 0.31 * Math.cos(q), 1.2, z + 0.28 * Math.sin(q)),
             5,
             golden,
           );
@@ -224,9 +260,58 @@ export function paintBattle(
           line({ x, y: y - 5 }, { x, y: y + 5 }, "#ddffdc", 3);
         }
       }
-      if (u.cast)
-        glow(project(u.x, 1.53, z), 16 + 6 * Math.cos(sceneTime * 0.4), mint);
-      if (sceneTime - u.flash < 19)
+      if (id === UnitId.Warlord && u.cast) {
+        // Wind-up: the ring fills until the Slam lands.
+        const q = Math.max(0, 1 - (u.cast - sceneTime) / slam.windup);
+        for (const [size, alpha] of [
+          [1, 0.16],
+          [q, 0.34],
+        ]) {
+          ctx.beginPath();
+          for (let i = 0; i <= 40; i++) {
+            const a = (i * Math.PI) / 20;
+            const p = project(
+              u.x + Math.cos(a) * slam.reach * size,
+              0.07,
+              z + Math.sin(a) * slam.reach * size,
+            );
+            ctx.lineTo(p.x, p.y);
+          }
+          ctx.fillStyle = "rgba(255,70,30," + alpha + ")";
+          ctx.fill();
+          ctx.strokeStyle = "#ff5a2a";
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+      } else if (u.cast)
+        glow(
+          project(at(u).x, 1.53, z),
+          16 + 6 * Math.cos(sceneTime * 0.4),
+          mint,
+        );
+      if (id === UnitId.Warlord && sceneTime - u.flash < 20) {
+        const q = (sceneTime - u.flash) / 20;
+        ctx.save();
+        ctx.globalAlpha *= 1 - q;
+        for (let i = 0; i < 14; i++) {
+          const a = (i * Math.PI) / 7;
+          line(
+            project(
+              u.x + Math.cos(a) * q * 1.4,
+              0.1,
+              z + Math.sin(a) * q * 1.4,
+            ),
+            project(
+              u.x + Math.cos(a) * (0.4 + q * 1.8),
+              0.1,
+              z + Math.sin(a) * (0.4 + q * 1.8),
+            ),
+            i % 2 ? ember : golden,
+            6 * zoom,
+          );
+        }
+        ctx.restore();
+      } else if (sceneTime - u.flash < 19)
         aura(feet, (15 + sceneTime - u.flash) * zoom, co, sceneTime);
       if (sceneTime - u.hit < 10) sparks(p, co, (sceneTime - u.hit) / 10, 8);
       if (id === 3 || id === 11 || id === 4 || id === 5 || id === 7) {
@@ -263,7 +348,7 @@ export function paintBattle(
           );
       } else if (t >= 4 && t < 13) {
         ctx.save();
-        ctx.strokeStyle = id < 8 ? "#fffbd9" : "#ffb068";
+        ctx.strokeStyle = !isEnemy(id) ? "#fffbd9" : "#ffb068";
         ctx.lineWidth = 3.5;
         ctx.shadowBlur = 9;
         ctx.shadowColor = co;
@@ -281,6 +366,22 @@ export function paintBattle(
           dir < 0,
         );
         ctx.stroke();
+        ctx.restore();
+      }
+      if (id === UnitId.Attila && sceneTime - u.flash < 18) {
+        // Shockwave racing down the lane
+        const age = (sceneTime - u.flash) / 18;
+        ctx.save();
+        ctx.globalAlpha *= 1 - age;
+        for (let i = 0; i < (less ? 1 : 3); i++) {
+          const front = u.x + 0.3 + Math.max(0, age * 3.4 - i * 0.35);
+          const tipAt = project(front + 0.3, 0.12, z);
+          for (const side of [-1, 1]) {
+            const wing = project(front - 0.12, 0.12, z + side * 0.42);
+            line(wing, tipAt, golden, (7 - i * 2) * zoom);
+            line(wing, tipAt, "#fff6d2", (2.6 - i * 0.6) * zoom);
+          }
+        }
         ctx.restore();
       }
       if (id === 4 && sceneTime - u.flash < 17)
@@ -389,7 +490,7 @@ export function paintBattle(
     for (let u of game.units) {
       if (!u.hp) continue;
       let a = project(
-        u.x,
+        at(u).x,
         u.id === 14
           ? 1.8
           : u.id >= 12
@@ -399,16 +500,16 @@ export function paintBattle(
               : u.id >= 8
                 ? 0.98
                 : 1.16,
-        u.lane - 2.5,
+        at(u).lane - 2.5,
       );
-      if (!preview && (u.hp < u.max || u.id >= 8 || u.k === selected)) {
+      if (!preview && (u.hp < u.max || isEnemy(u.id) || u.k === selected)) {
         ctx.fillStyle = "#182a2c";
         ctx.fillRect(a.x - 16, a.y - 4, 32, 6);
-        ctx.fillStyle = u.id >= 8 ? "#fb7950" : "#85f0b0";
+        ctx.fillStyle = isEnemy(u.id) ? "#fb7950" : "#85f0b0";
         ctx.fillRect(a.x - 15, a.y - 3, (30 * u.hp) / u.max, 4);
       }
-      if (!preview && u.id < 8 && game.time >= u.cd) {
-        const center = project(u.x, 0.071, u.lane - 2.5);
+      if (!preview && !isEnemy(u.id) && game.time >= u.cd) {
+        const center = project(at(u).x, 0.071, at(u).lane - 2.5);
         ctx.save();
         ctx.strokeStyle = "#ffe889";
         ctx.lineWidth = 2;
@@ -425,23 +526,28 @@ export function paintBattle(
         ctx.stroke();
         ctx.restore();
       }
+      const broke = game.time - (u.broke ?? -1000) < slam.stagger;
       let status = preview
         ? ""
-        : u.stop > game.time
-          ? "✹ Stun"
-          : u.slow > game.time
-            ? "❄ Slow"
-            : u.guard > game.time
-              ? "◈ Guard"
-              : u.cast
-                ? "+ Heal"
-                : game.time - u.healed < 14
-                  ? "+ HP"
-                  : game.time - u.flash < 22
-                    ? powers[u.id]
-                    : u.id < 8 && game.time >= u.cd
-                      ? "✦"
-                      : "";
+        : broke
+          ? "Slam broken! +50% damage"
+          : u.id === UnitId.Warlord && u.cast
+            ? "Slam! Stun, Freeze or Charge"
+            : u.stop > game.time
+              ? "✹ Stun"
+              : u.slow > game.time
+                ? "❄ Slow"
+                : u.guard > game.time
+                  ? "◈ Guard"
+                  : u.cast
+                    ? "+ Heal"
+                    : game.time - u.healed < 14
+                      ? "+ HP"
+                      : game.time - u.flash < 22
+                        ? powers[u.id]
+                        : !isEnemy(u.id) && game.time >= u.cd
+                          ? "✦"
+                          : "";
       if (status) {
         ctx.fillStyle = "#112933";
         ctx.font = "bold 13px system-ui";
@@ -456,5 +562,45 @@ export function paintBattle(
     if (less) ctx.restore();
   }
 
+  function moments() {
+    const chief = game.units.find((u) => u.id === UnitId.Attila && u.hp);
+    if (chief && landed >= 0 && landed < 0.7) {
+      const q = landed / 0.7;
+      const { x, lane } = at(chief);
+      ctx.save();
+      ctx.globalAlpha = 1 - q;
+      for (let i = 0; i < 16; i++) {
+        const a = (i * Math.PI) / 8;
+        const puff = project(
+          x + Math.cos(a) * (0.25 + q * 1.1),
+          0.1 + 0.2 * q,
+          lane - 2.5 + Math.sin(a) * (0.25 + q * 1.1),
+        );
+        ctx.fillStyle = i % 3 ? "#f3e3b8" : golden;
+        ctx.beginPath();
+        ctx.arc(puff.x, puff.y, (9 - 5 * q) * zoom, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    if (won > 0.5 && !less) {
+      const t = won - 0.5;
+      for (let i = 0; i < 90; i++) {
+        const seed = Math.sin(i * 91.7) * 0.5 + 0.5;
+        const y =
+          ((t * (90 + seed * 90) + seed * 700) % (innerHeight + 60)) - 40;
+        const x = ((i * 137.5) % innerWidth) + Math.sin(t * 2 + i) * 18;
+        if (y > t * 330) continue;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(t * 3 + i);
+        ctx.fillStyle = [golden, "#fff1c9", ember, mint, frost][i % 5];
+        ctx.fillRect(-4, -2.5, 8, 5);
+        ctx.restore();
+      }
+    }
+  }
+
   paint();
+  moments();
 }

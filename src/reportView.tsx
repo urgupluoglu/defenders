@@ -12,7 +12,7 @@ export function defeatTip(g: Battle) {
       return (
         "Use Sorcerers against the Warlord in " +
         target +
-        ". He resists arrows. Save your freeze for his return after the gate."
+        ". He resists arrows. Save Freeze, Stun or Charge to interrupt his Slam."
       );
     case UnitId.ArmoredOrc:
       return (

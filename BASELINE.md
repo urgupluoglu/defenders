@@ -30,3 +30,7 @@ The fixed 1.30× pace changes when gold becomes available. The updated Quick Pla
 | Hard | Breached | 9115 | 1110 | 4:43 |
 
 Times use 36 ticks per second plus 20 seconds of preparation and 10 seconds of planning. These scripted runs check balance regressions. Player decisions and manual pauses can change the duration.
+
+## Attila’s Army · v1.4 replay checks
+
+The Warlord’s Slam and stronger abilities change combat results, so the checkpoints in [tests/release.json](tests/release.json) were recorded again. Formations and placement times are unchanged from v1.3. Each difficulty now has one run without abilities and one that uses every ability as soon as it is ready. Without abilities, the formation wins on Easy and loses on Normal and Hard. With them, it also wins on Normal. On Hard it wins with Attila when his Charge is saved for the Slam.

@@ -19,7 +19,7 @@ test("convoy can be won on Normal with a mixed formation", () => {
     [4, 34],
     [4, 36],
     [6, 37],
-    [4, 32],
+    [5, 32],
     [4, 31],
     [3, 10],
     [3, 20],
@@ -29,7 +29,14 @@ test("convoy can be won on Normal with a mixed formation", () => {
   let n = 0;
   for (; n < 11000 && !g.end; n++) {
     if (moves.length && g.deploy(moves[0][0], moves[0][1])) moves.shift();
-    for (const u of g.units) if (u.id < 8) g.activate(u);
+    // Keep Stun and Freeze for the Warlord's Slam once he arrives.
+    const boss = g.units.find((u) => u.id === 14 && u.hp > 0);
+    for (const u of g.units)
+      if (
+        u.id < 8 &&
+        !(boss && [2, 5].includes(u.id) && u.lane === 3 && !boss.cast)
+      )
+        g.activate(u);
     g.tick();
   }
   expect(preparation + n).toBeLessThan(300 * Hz);
@@ -38,7 +45,7 @@ test("convoy can be won on Normal with a mixed formation", () => {
   expect(g.lanes.reduce((v, l) => v + l.kills, 0)).toBe(g.kills);
   expect(g.lanes[3].damage).toBeGreaterThan(2500);
 });
-test("scores isolated by difficulty and encounter with old Quick Play keys", () => {
+test("scores isolated by difficulty and encounter with keys for the current rules", () => {
   const scores = new Map<string, string>();
   const store = {
     getItem: (k: string) => scores.get(k) ?? null,
@@ -52,7 +59,7 @@ test("scores isolated by difficulty and encounter with old Quick Play keys", () 
   challenge.score = 400;
   saveBest(quick, store);
   saveBest(challenge, store);
-  expect(scores.has("briar-v6-Normal")).toBe(true);
+  expect(scores.has("briar-v7-Normal")).toBe(true);
   challenge.score = 100;
   expect(saveBest(challenge, store)).toBe(400);
   expect(saveBest(battle("Hard", "convoy"), store)).toBe(0);

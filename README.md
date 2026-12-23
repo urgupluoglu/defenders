@@ -1,4 +1,4 @@
-# Attila’s Army · v1.3
+# Attila’s Army · v1.4
 
 [Play Attila’s Army](https://defenders-attilas-army.pages.dev/)
 
@@ -15,7 +15,15 @@ Both encounters run at **1.30×** across six waves. A typical run takes about fo
 
 Pick a defender and an open tile. Gold comes from kills and regular income. You can undo your latest placement within three seconds for a full refund if the defender is still alive. Select a defender to see its range, activate its ability or sell it for half price.
 
-Each dragon gate protects its lane once. Before the Orc Warlord arrives, combat pauses for 10 seconds. Reinforce the highlighted lane with magic or choose **Start boss now**. Watch the Warlord’s health above the field. Clear every enemy to win.
+**Attila** is free and fights once at a time. Defenders beside him, including neighbouring lanes, attack 15% faster. **Charge** deals 60 damage and pushes back enemies up to three cells ahead. Move him to any free tile every 15 seconds, or freely while planning. If he falls, he can return after 45 seconds.
+
+Each dragon gate protects its lane once. Before the Orc Warlord arrives, combat pauses for 10 seconds. Reinforce the highlighted lane with magic or choose **Start boss now**. Watch the Warlord’s health above the field.
+
+When a defender is close, the Warlord winds up a **Slam**, shown by a filling red ring. If it lands, it deals 90 damage (more on harder difficulties) within two cells, neighbouring lanes included, and he recovers 100 health. Stun, Freeze or Charge interrupts it and leaves him taking 50% more damage for a moment. Guard halves the damage and Fortify blocks it. Kills made with abilities pay 5 bonus gold.
+
+The panel on the left previews the next wave: enemies, lanes and what they are weak to.
+
+Clear every enemy to win.
 
 ## Battle reports
 
@@ -29,7 +37,11 @@ Use Node 22.14 and npm. Run `npm ci`, then `npx playwright install chromium` on 
 
 React renders the menu, deck, HUD markup and feedback dialog. The TypeScript controller updates combat HUD elements directly. Babylon.js renders the battlefield. Live battles run at 36 simulation ticks per second. The authored wave schedule and combat preview use 30 ticks per second. COMBAT_PACE sets the movement and attack rate independently of the wave number. See [measurements and replays](BASELINE.md).
 
-Run `npm run bake` to regenerate the packed 15 models and motions from the five CC0 files in tools/sources. The originals come from [KayKit Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf). Portraits are rendered from the current models. The compressed files in src/models are committed for immediate play.
+Battles are deterministic. `src/replay.ts` turns a battle into a recording of its settings and player actions and plays it back. Every recording stores `RULES` from `src/config.ts`. Change that value with any edit that affects combat, so old recordings are refused rather than replayed incorrectly. Best scores use separate keys for each rules generation.
+
+Run `node tools/balance.mjs 0.15 0.2` to compare four formations with and without Attila at the given aura strengths. Run `node tools/attila-viewer.mjs` to rebuild the hero design viewer in design/.
+
+Run `npm run bake` to regenerate the packed 16 models and motions from the five CC0 files in tools/sources. The originals come from [KayKit Adventures](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf). Portraits are rendered from the current models. The compressed files in src/models are committed for immediate play.
 
 Pull requests build a downloadable static preview with the reporting worker excluded. Use a separate preview site without production bindings. After review only, publish dist/ to the defenders-attilas-army Cloudflare Pages project with the REPORTS KV binding for optional online reports. Keep the prior Pages deployment for rollback.
 
@@ -39,7 +51,7 @@ Auto starts in Performance on devices reporting four or fewer logical processors
 
 ## Data
 
-Vite dev and preview run the same report handler with local files in ~/.defenders/preview. Expired local reports are removed on the next write. Cloudflare production uses the REPORTS KV binding. Deploy the full dist directory including _worker.js and _routes.json.
+Vite dev and preview run the same report handler with local files in ~/.defenders/preview. Expired local reports are removed on the next write. Cloudflare production uses the REPORTS KV binding. Deploy the full dist directory including \_worker.js and \_routes.json.
 
 Scores stay in the browser. The optional statistics checkbox sends difficulty, outcome, minute reached and an eight-bit class selection mask at the end of a run. Feedback is an independent two-question survey. No free text, cookies or player identifiers are included. Cloudflare processes network requests. The worker uses IP addresses temporarily in memory for best-effort rate limiting. Reports are private, expire after 30 days and can be counted via the owner's Workers KV dashboard. No public read endpoint is provided.
 
@@ -51,6 +63,6 @@ Scores stay in the browser. The optional statistics checkbox sends difficulty, o
 
 ## Phase 10 visual review
 
-Run `node tools/compare.mjs comparison.png battlefield.jpg` to capture a fixed six-unit scene at tick 300 with the comparison camera, and the opening battlefield at the normal camera angle. The script checks tile centers at three viewport sizes. Empty lists mean that every center hit the intended tile and the input canvas. Run `node tools/portraits.mjs` to regenerate the eight card images from the game models after a bake. Both tools use local Vite servers and Playwright.
+Run `node tools/compare.mjs comparison.png battlefield.jpg` to capture a fixed six-unit scene at tick 300 with the comparison camera, and the opening battlefield at the normal camera angle. The script checks tile centers at three viewport sizes. Empty lists mean that every center hit the intended tile and the input canvas. Run `node tools/portraits.mjs` to regenerate all 16 unit portraits from the game models after a bake. Both tools use local Vite servers and Playwright.
 
 On the Phase 9 desktop setup, the Phase 10 development sample reached placement in 1.96 s at 2.81 MB transferred. Opening, crowd and Warlord p95 frame times were 18.4, 19.4 and 18.1 ms. The 60-second synthetic 90-unit run recorded 3599 frames, 20.7 ms p95 and 193 median draws, compared with 20.3 ms and 183 draws in Phase 9 Auto. This sample predates final projectile, scenery and portrait tweaks. Verify class recognition without labels, foot contact during slowed movement, crowded effect readability and physical tablet interaction with playtesters.

@@ -72,13 +72,13 @@ test("graphics preserve picking and load preview on demand", async ({
   });
   await page.goto("/");
   await page.waitForSelector("#load", { state: "hidden" });
-  expect(models.size).toBe(9);
+  expect(models.size).toBe(10);
   const cells: string[] = [];
   for (const mode of ["Quality", "Performance"]) {
     await page.selectOption("#graphics", mode);
     await page.click("#watch");
     await page.waitForSelector("#exitPreview");
-    expect(models.size).toBe(15);
+    expect(models.size).toBe(16);
     await page.waitForTimeout(1200);
     await page.screenshot({ path: "test-results/" + mode + ".jpg" });
     await page.click("#exitPreview");
@@ -203,11 +203,11 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
   await expect(page.locator("#threat")).toContainText("2, 4, 6");
   expect(requests).toEqual([]);
 });
-test("v1.3 menu spacing, readable Skip and real feedback submission", async ({
+test("v1.4 menu spacing, readable Skip and real feedback submission", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator("#welcome .version")).toHaveText("v1.3");
+  await expect(page.locator("#welcome .version")).toHaveText("v1.4");
   await expect(page.locator("#welcome .version")).toHaveCSS(
     "text-transform",
     "none",
@@ -232,4 +232,44 @@ test("v1.3 menu spacing, readable Skip and real feedback submission", async ({
     "color",
     "rgb(255, 255, 255)",
   );
+});
+test("Attila is placed for free, shows his aura and can move", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await page.click("#begin");
+  const state = page.locator("#hero em");
+  await expect(state).toHaveText("Free");
+  await page.click("#hero");
+  await page.mouse.click(600, 350);
+  await expect(page.locator("#gold")).toHaveText("300");
+  await expect(state).toHaveText("Move ready");
+  await expect(page.locator("#label")).toContainText("Attila · 450 HP");
+  await expect(page.locator("#ability")).toContainText("Charge");
+  // Planning moves are free. The first move in combat starts the cooldown.
+  await page.click("#sell");
+  await page.mouse.click(520, 350);
+  await expect(state).toHaveText("Move ready");
+  await page.click("#call");
+  await page.click("#hero");
+  await page.mouse.click(600, 350);
+  await expect(state).toHaveText(/Move \d+s/);
+  await expect(page.locator("#sell")).toBeDisabled();
+  expect(errors).toEqual([]);
+});
+
+test("the next wave is previewed and can be folded away", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#load")).toBeHidden();
+  await page.locator("#begin").click();
+  const intel = page.locator("#intel");
+  await expect(intel).toContainText("8 × Goblin · Lanes 2, 4, 6");
+  await expect(intel.locator("img")).toHaveJSProperty("naturalWidth", 192);
+  await page.locator("#intelToggle").click();
+  await expect(page.locator("#intelList")).toBeHidden();
+  await page.locator("#intelToggle").click();
+  await page.locator("#call").click();
+  await expect(page.locator("#intelToggle")).toContainText("Next · Wave 2");
 });

@@ -24,6 +24,10 @@ export interface Unit {
   stun: number;
   walk: boolean;
   volley: number;
+  // Combat tick when a running hero arrives.
+  travel?: number;
+  // Combat tick when the Warlord's Slam was interrupted.
+  broke?: number;
   arcs?: number[][];
   aim?: Unit;
 }
@@ -68,7 +72,20 @@ export interface LaneStats {
   healing: number;
   blocked: number;
 }
+// [simulation step, command, arguments]
+export type Action = [
+  step: number,
+  name: "deploy" | "lead" | "sell" | "activate" | "undo" | "call",
+  a?: number,
+  b?: number,
+];
 export interface Battle {
+  rules: string;
+  step: number;
+  log: Action[];
+  // Attila: his unit while alive, and the combat ticks when he can act again.
+  hero: { unit?: Unit; move: number; respawn: number; charge: number };
+  lead(k: number): boolean;
   mode: import("./encounters").Encounter;
   schedule: typeof import("./config").schedule;
   lanes: LaneStats[];
@@ -95,7 +112,7 @@ export interface Battle {
   placement?: { unit: Unit; remaining: number };
   undo(): boolean;
   sell(u: Unit): boolean;
-  call(): void;
+  call(): boolean;
   activate(d?: Unit): boolean;
   tick(): void;
 }

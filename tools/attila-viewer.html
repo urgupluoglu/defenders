@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Attila design viewer</title>
+<meta name="claude:search" content="An interactive 3D character viewer with three design options for Attila, the hero of a lane defense strategy game. Rotate, zoom, play animations, and compare the options at battlefield size beside existing characters. Green game meadow with dark panels and gold buttons.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--panel:#142b2c;--gold:#ffd98a;--ink:#f7efdc;--soft:#c3cfc4}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#79a748;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(260px,1fr) auto;overflow-x:clip}
+header,footer{background:var(--panel);padding:12px max(16px,3vw)}
+header{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center;justify-content:space-between}
+h1{font:600 clamp(24px,3.4vw,34px)/1.05 Georgia,serif;margin:0;color:#fff3d6}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:600 15px/1.1 inherit;font-family:inherit;min-height:44px;padding:0 15px;border-radius:9px;border:1px solid #6b7b67;background:transparent;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--gold)}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1c2a26}
+button:focus-visible,canvas:focus-visible{outline:3px solid #fff;outline-offset:2px}
+main{position:relative;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+canvas:active{cursor:grabbing}
+.tag{position:absolute;top:0;left:0;pointer-events:none;background:#142b2ce0;border-radius:7px;padding:3px 10px;font-size:14px;font-weight:600;white-space:nowrap}
+.tag.hero{color:var(--gold)}
+#wait{position:absolute;inset:0;display:grid;place-items:center;font-size:18px;color:#17301f;font-weight:600}
+footer{display:grid;gap:10px}
+#about{margin:0;max-width:75ch;color:var(--soft);min-height:2.9em}
+#about b{color:var(--ink)}
+@media(max-width:600px){button{padding:0 11px;font-size:14px}header,footer{padding-block:9px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Attila: choose a design</h1>
+  <div class="row" id="views" role="group" aria-label="View"></div>
+</header>
+<main>
+  <canvas id="c" tabindex="0" aria-label="3D view. Drag or use arrow keys to rotate, scroll or plus and minus to zoom."></canvas>
+  <div id="wait" role="status">Loading characters…</div>
+</main>
+<footer>
+  <p id="about"></p>
+  <div class="row" id="clips" role="group" aria-label="Animation"></div>
+  <div class="row"><button id="spin" aria-pressed="false">Turntable</button><button id="gamecam">Game camera</button><button id="reset">Front view</button></div>
+</footer>
+<script>
+{
+const MODELS = /*MODELS*/ {};
+const $ = (id) => document.getElementById(id);
+const VIEWS = {
+  all: { label: "Compare all", ids: [15, 16, 17], gap: 2.5, text: "<b>Drag to rotate, scroll or pinch to zoom.</b> All three use the same skeleton, gameplay size and abilities. Only the look differs." },
+  a: { label: "A · Steppe Khan", ids: [15], text: "<b>Steppe Khan.</b> Pointed ribbed helmet, fur brim and horsehair plume. The most recognizable nomad warlord, and the clearest outline from above." },
+  b: { label: "B · Wolf King", ids: [16], text: "<b>Wolf King.</b> A cream wolf's head worn as a hood. The wildest and most storybook option. The Clubman already wears a bear hood, so check them together at game size." },
+  c: { label: "C · Scourge", ids: [17], text: "<b>Scourge.</b> Gold circlet, topknot, long braids and a horsetail banner. The most regal option. His face stays visible, and the banner marks him in a crowd." },
+  field: { label: "Game size", ids: [15, 16, 17, 0, 2, 8, 14], text: "<b>Seen as in battle,</b> beside the Swordsman, Clubman, Goblin and Warlord. Which one do you find first?" },
+};
+const NAMES = { 0: "Swordsman", 2: "Clubman", 8: "Goblin", 14: "Warlord", 15: "A", 16: "B", 17: "C" };
+// [first frame, frame count, seconds, loops]. Existing characters have no run clip.
+const CLIPS = { Idle: [0, 32, 2.33, 1], Walk: [80, 24, 1, 1], "Run / Charge": [165, 24, 0.75, 1], Attack: [32, 24, 0.9, 1], "Aura / Rally": [144, 21, 1.3, 1], Cheer: [116, 28, 1.2, 1], Hit: [104, 12, 0.6, 1], Defeat: [56, 24, 1.1, 0] };
+let run = 0; // Changes when graphics restart, which ends the old draw loop.
+let view = "all", clip = "Idle", since = 0, spinning = false, yaw = 0, pitch = 0.16, zoom = 1;
+
+const canvas = $("c"), gl = canvas.getContext("webgl2", { antialias: true });
+const wait = $("wait");
+if (!gl) wait.textContent = "This viewer needs a browser with WebGL 2.";
+else {
+  const go = () => start().catch(fail);
+  canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); run++; });
+  canvas.addEventListener("webglcontextrestored", go);
+  go();
+}
+function fail(e) { wait.style.display = ""; wait.textContent = "The characters could not be shown: " + e.message; }
+
+async function decode(text) {
+  const bin = Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+  const raw = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  const dv = new DataView(raw), end = 4 + dv.getUint32(0, true), a = new Uint8Array(raw);
+  let ptr = 4;
+  const get = () => dv.getInt16((ptr += 2) - 2, true);
+  const n = get() & 65535, p = new Float32Array(n * 3), col = new Float32Array(n * 3), ix = [];
+  for (let j = 0; j < n; j++) {
+    for (let f = 0; f < 3; f++) p[j * 3 + f] = get() / 5000;
+    ptr += 6;
+    for (let f = 0; f < 3; f++) col[j * 3 + f] = a[ptr++] / 255;
+  }
+  while (ptr < end) ix.push(get() & 65535);
+  const N = new Float32Array(n * 3);
+  for (let i = 0; i < ix.length; i += 3) {
+    const [A, B, C] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3];
+    const e = [0, 1, 2].map((k) => p[B + k] - p[A + k]), f = [0, 1, 2].map((k) => p[C + k] - p[A + k]);
+    let m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]];
+    const l = Math.hypot(...m) || 1;
+    for (const v of [A, B, C]) for (let k = 0; k < 3; k++) N[v + k] += m[k] / l;
+  }
+  for (let i = 0; i < N.length; i += 3) {
+    const l = Math.hypot(N[i], N[i + 1], N[i + 2]) || 1;
+    for (let k = 0; k < 3; k++) N[i + k] /= l;
+  }
+  const b = a.subarray(end), size = b[0] * 12;
+  return { p, col, N, ix: new Uint16Array(ix), size, joints: b.slice(2, 2 + n * 4), weights: b.slice(2 + n * 4, 2 + n * 8), frames: Float32Array.from(new Int16Array(b.slice(2 + n * 8).buffer), (x) => x / 4096) };
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const o = gl.createShader(t);
+    gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + s);
+    gl.compileShader(o);
+    if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o));
+    gl.attachShader(p, o);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p));
+  return p;
+}
+const mul = (a, b) => { const r = new Float32Array(16); for (let c = 0; c < 4; c++) for (let i = 0; i < 4; i++) for (let k = 0; k < 4; k++) r[c * 4 + i] += a[k * 4 + i] * b[c * 4 + k]; return r; };
+
+async function start() {
+  const mine = ++run;
+  // Same lighting as the hero shader in src/renderer.ts.
+  const make = (skin) => program((skin ? "" : "#define PLAIN\n") + `
+layout(location=0) in vec3 position;layout(location=1) in vec3 normal;layout(location=2) in vec3 color;uniform mat4 world,vp;out vec3 norm,tint;
+#ifdef PLAIN
+void main(){norm=mat3(world)*normal;tint=color;gl_Position=vp*world*vec4(position,1.);}
+#else
+layout(location=3) in vec4 joints;layout(location=4) in vec4 weights;uniform vec4 bones[66];
+void main(){vec4 x=vec4(0.),y=x,z=x;for(int i=0;i<4;i++){int b=int(joints[i])*3;x+=weights[i]*bones[b];y+=weights[i]*bones[b+1];z+=weights[i]*bones[b+2];}
+vec4 v=vec4(position,1.);norm=mat3(world)*vec3(dot(x.xyz,normal),dot(y.xyz,normal),dot(z.xyz,normal));tint=color;gl_Position=vp*world*vec4(dot(x,v),dot(y,v),dot(z,v),1.);}
+#endif`, `
+in vec3 norm,tint;uniform vec3 eyeDir;out vec4 o;
+void main(){vec3 n=normalize(norm);vec3 l=normalize(vec3(-.62,1.,.28));float key=max(0.,dot(n,l));float rim=pow(1.-abs(dot(n,eyeDir)),3.);float glint=pow(max(0.,dot(n,normalize(l+eyeDir))),26.);
+vec3 base=mix(vec3(dot(tint,vec3(.3,.58,.12))),tint,1.21);float chroma=max(tint.r,max(tint.g,tint.b))-min(tint.r,min(tint.g,tint.b));
+float metal=max(1.-smoothstep(.055,.20,chroma),smoothstep(.18,.33,tint.g-tint.b)*step(tint.g,tint.r));vec3 sky=mix(vec3(.33,.31,.43),vec3(.76,.81,.97),n.y*.5+.5);
+vec3 c=base*(sky+vec3(.57,.46,.295)*key);c+=metal*(vec3(.17,.21,.26)*smoothstep(.12,.2,n.y)+.65*glint);c+=rim*mix(vec3(.12,.066,.029),vec3(.29,.32,.38),metal);o=vec4(c,1.);}`);
+  let hero = make(true), plain = false, unseen = 0;
+  const probe = gl.createQuery();
+  let probing = false;
+  const flat = program(`in vec2 q;uniform mat4 vp;uniform vec4 at;out vec2 uv,w;void main(){uv=q;w=at.xy+q*at.zw;gl_Position=vp*vec4(w.x,-.012,w.y,1.);}`,
+    `in vec2 uv,w;uniform int kind;out vec4 o;void main(){if(kind==1){float d=length(uv);o=vec4(.09,.1,.17,.55*smoothstep(1.,.15,d));}else{vec2 c=floor(w/2.232);float k=mod(c.x+c.y,2.);vec3 g=mix(vec3(.56,.72,.33),vec3(.62,.77,.38),k);vec2 e=abs(fract(w/2.232)-.5);g*=1.-.09*step(.492,max(e.x,e.y));o=vec4(g,1.);}}`);
+  const U = (p, n) => gl.getUniformLocation(p, n);
+  const bodies = {};
+  let done = 0;
+  await Promise.all(Object.entries(MODELS).map(async ([id, text]) => {
+    const d = await decode(text), vao = gl.createVertexArray();
+    wait.textContent = `Loading characters… ${++done} of ${Object.keys(MODELS).length}`;
+    gl.bindVertexArray(vao);
+    const buffers = [];
+    for (const [loc, data, size, type, norm] of [[0, d.p, 3, gl.FLOAT], [1, d.N, 3, gl.FLOAT], [2, d.col, 3, gl.FLOAT], [3, d.joints, 4, gl.UNSIGNED_BYTE], [4, d.weights, 4, gl.UNSIGNED_BYTE, true]]) {
+      buffers[loc] = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers[loc]);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, type, !!norm, 0, 0);
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, d.ix, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    bodies[id] = { ...d, vao, buffers, count: d.ix.length, pose: new Float32Array(264), fresh: true };
+  }));
+  const quad = gl.createVertexArray();
+  gl.bindVertexArray(quad);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(gl.getAttribLocation(flat, "q"));
+  gl.vertexAttribPointer(gl.getAttribLocation(flat, "q"), 2, gl.FLOAT, false, 0, 0);
+  if (mine !== run) return;
+  wait.style.display = "none";
+  document.querySelectorAll(".tag").forEach((t) => t.remove());
+
+  const tags = {};
+  for (const id in NAMES) {
+    const t = document.createElement("div");
+    t.className = "tag" + (id >= 15 ? " hero" : "");
+    t.textContent = NAMES[id];
+    t.hidden = true;
+    document.querySelector("main").append(t);
+    tags[id] = t;
+  }
+  // Tiles are 1 unit in the game and bodies are scaled by .448, so a tile is 2.232 here.
+  const TILE = 2.232, MID = TILE / 2;
+  function layout() {
+    const v = VIEWS[view];
+    if (view !== "field") return v.ids.map((id, i) => ({ id, x: (i - (v.ids.length - 1) / 2) * (v.gap || 0), z: 0, rot: yaw }));
+    const at = { 15: [-1, -2], 16: [-1, 0], 17: [-1, 2], 0: [-3, -1], 2: [-3, 1], 8: [2, -1], 14: [2, 1] };
+    return v.ids.map((id) => ({ id, x: at[id][0] * TILE + MID, z: at[id][1] * TILE + MID, rot: id === 8 || id === 14 ? -1.31 : 0.81 }));
+  }
+  // Fallback: pose the vertices here instead of on the graphics card.
+  function poseHere(b) {
+    b.P ??= new Float32Array(b.p.length);
+    b.M ??= new Float32Array(b.N.length);
+    b.P.fill(0);
+    b.M.fill(0);
+    for (let v = 0, n = b.p.length / 3; v < n; v++) for (let j = 0; j < 4; j++) {
+      const k = b.weights[v * 4 + j] / 255, o = b.joints[v * 4 + j] * 12, a = v * 3;
+      if (k) for (let c = 0; c < 3; c++) {
+        const m = o + c * 4;
+        b.P[a + c] += k * (b.pose[m] * b.p[a] + b.pose[m + 1] * b.p[a + 1] + b.pose[m + 2] * b.p[a + 2] + b.pose[m + 3]);
+        b.M[a + c] += k * (b.pose[m] * b.N[a] + b.pose[m + 1] * b.N[a + 1] + b.pose[m + 2] * b.N[a + 2]);
+      }
+    }
+    [b.P, b.M].forEach((data, i) => { gl.bindBuffer(gl.ARRAY_BUFFER, b.buffers[i]); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); });
+  }
+  let last = 0;
+  function frame(now) {
+    if (mine !== run) return;
+    requestAnimationFrame(frame);
+    // The clock can jump backwards, for example when a page moves between views.
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)) || 0;
+    last = now;
+    since += dt;
+    if (spinning) yaw += dt * 0.7;
+    const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio || 1);
+    if (!w || !h) return;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.clearColor(0.475, 0.655, 0.282, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST);
+    const field = view === "field", az = field ? -0.646 + yaw : 0, el = field ? 0.524 : pitch;
+    const spanX = view === "all" ? 8.2 : field ? 15 : 3.6, spanY = field ? 9.6 : 4.3;
+    const r = Math.max(spanX / 2 / (w / h), spanY / 2) / zoom, a = w / h;
+    const back = [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], right = [Math.cos(az), 0, -Math.sin(az)];
+    const upv = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+    const f = [0, field ? 0.7 : 1.5, 0], dot = (p) => p[0] * f[0] + p[1] * f[1] + p[2] * f[2];
+    const V = new Float32Array([right[0], upv[0], back[0], 0, right[1], upv[1], back[1], 0, right[2], upv[2], back[2], 0, -dot(right), -dot(upv), -dot(back), 1]);
+    const vp = mul(new Float32Array([1 / (r * a), 0, 0, 0, 0, 1 / r, 0, 0, 0, 0, -1 / 60, 0, 0, 0, 0, 1]), V);
+    const items = layout();
+    gl.useProgram(flat);
+    gl.bindVertexArray(quad);
+    gl.uniformMatrix4fv(U(flat, "vp"), false, vp);
+    gl.uniform1i(U(flat, "kind"), 0);
+    gl.uniform4f(U(flat, "at"), 0, 0, 40, 40);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.DEPTH_TEST);
+    gl.uniform1i(U(flat, "kind"), 1);
+    for (const o of items) { gl.uniform4f(U(flat, "at"), o.x, o.z, 1.05, 0.85); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+    // Did any character pixel reach the screen? If not, switch to the fallback.
+    if (probing && gl.getQueryParameter(probe, gl.QUERY_RESULT_AVAILABLE)) {
+      probing = false;
+      unseen = gl.getQueryParameter(probe, gl.QUERY_RESULT) ? 0 : unseen + 1;
+      if (unseen > 8) {
+        unseen = 0;
+        if (plain) { run++; return fail(Error("this browser's graphics support did not draw them. Try Edge or Chrome.")); }
+        plain = true;
+        hero = make(false);
+      }
+    }
+    const watch = !probing;
+    if (watch) gl.beginQuery(gl.ANY_SAMPLES_PASSED, probe);
+    gl.useProgram(hero);
+    gl.uniformMatrix4fv(U(hero, "vp"), false, vp);
+    gl.uniform3fv(U(hero, "eyeDir"), back);
+    for (const o of items) {
+      const b = bodies[o.id];
+      const [first, count, secs, loop] = o.id < 15 && clip === "Run / Charge" ? CLIPS.Walk : CLIPS[clip];
+      const q = loop ? ((since / secs) % 1) * (count - 1) : Math.min(1, since / secs) * (count - 1);
+      const i = Math.floor(q), t = q - i, A = (first + i) * b.size, B = (first + Math.min(i + 1, count - 1)) * b.size;
+      if (!Number.isFinite(b.pose[0])) { b.pose.fill(0); b.fresh = true; }
+      const k = b.fresh ? 1 : 1 - Math.exp(-dt * 42);
+      b.fresh = false;
+      for (let j = 0; j < b.size; j++) b.pose[j] += (b.frames[A + j] * (1 - t) + b.frames[B + j] * t - b.pose[j]) * k;
+      const c = Math.cos(o.rot), s = Math.sin(o.rot);
+      gl.uniformMatrix4fv(U(hero, "world"), false, new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, o.x, 0, o.z, 1]));
+      if (plain) poseHere(b); else gl.uniform4fv(U(hero, "bones"), b.pose);
+      gl.bindVertexArray(b.vao);
+      gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_SHORT, 0);
+    }
+    if (watch) { gl.endQuery(gl.ANY_SAMPLES_PASSED); probing = true; }
+    for (const id in tags) {
+      const o = items.find((o) => o.id === +id);
+      tags[id].hidden = !o || items.length === 1;
+      if (tags[id].hidden) continue;
+      const p = [o.x, -0.1, o.z], X = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12], Y = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13];
+      tags[id].style.transform = `translate(${((X + 1) / 2) * w}px,${((1 - Y) / 2) * h + 8}px) translateX(-50%)`;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+function press() {
+  for (const b of document.querySelectorAll("[data-v]")) b.setAttribute("aria-pressed", b.dataset.v === view);
+  for (const b of document.querySelectorAll("[data-c]")) b.setAttribute("aria-pressed", b.dataset.c === clip);
+  $("spin").setAttribute("aria-pressed", spinning);
+  $("about").innerHTML = VIEWS[view].text;
+}
+$("views").innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}">${v.label}</button>`).join("");
+$("clips").innerHTML = Object.keys(CLIPS).map((k) => `<button data-c="${k}">${k}</button>`).join("");
+$("views").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; view = b.dataset.v; zoom = 1; if (view === "field") { yaw = 0; spinning = false; } press(); };
+$("clips").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; clip = b.dataset.c; since = 0; press(); };
+$("spin").onclick = () => { spinning = !spinning; press(); };
+$("reset").onclick = () => { yaw = 0; pitch = 0.16; zoom = 1; spinning = false; press(); };
+// Unit facing (.81) relative to the battlefield camera (-.646).
+$("gamecam").onclick = () => { yaw = view === "field" ? 0 : 1.456; pitch = 0.524; spinning = false; press(); };
+const clampZoom = (z) => Math.min(4, Math.max(0.6, z)), touches = new Map();
+canvas.onpointerdown = (e) => { touches.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = (e) => {
+  const was = touches.get(e.pointerId);
+  if (!was) return;
+  const other = [...touches].find(([id]) => id !== e.pointerId)?.[1], now = [e.clientX, e.clientY];
+  if (other) zoom = clampZoom((zoom * Math.hypot(now[0] - other[0], now[1] - other[1])) / (Math.hypot(was[0] - other[0], was[1] - other[1]) || 1));
+  else { yaw += ((now[0] - was[0]) * 0.01) * (view === "field" ? -1 : 1); pitch = Math.min(1.3, Math.max(0, pitch + (now[1] - was[1]) * 0.006)); }
+  touches.set(e.pointerId, now);
+};
+canvas.onpointerup = canvas.onpointercancel = (e) => touches.delete(e.pointerId);
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom = clampZoom(zoom * Math.exp(-e.deltaY * 0.0012)); }, { passive: false });
+canvas.onkeydown = (e) => {
+  const k = { ArrowLeft: () => (yaw -= 0.15), ArrowRight: () => (yaw += 0.15), ArrowUp: () => (pitch = Math.min(1.3, pitch + 0.08)), ArrowDown: () => (pitch = Math.max(0, pitch - 0.08)), "+": () => (zoom = clampZoom(zoom * 1.15)), "=": () => (zoom = clampZoom(zoom * 1.15)), "-": () => (zoom = clampZoom(zoom / 1.15)) }[e.key];
+  if (k) { e.preventDefault(); k(); }
+};
+press();
+}
+</script>
+</body>
+</html>

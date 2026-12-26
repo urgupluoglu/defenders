@@ -1,4 +1,4 @@
-import { schedule } from "./config";
+import { schedule, starts } from "./config";
 import type { Battle } from "./types";
 export type Encounter = "quick" | "convoy";
 export const names = { quick: "Quick Play", convoy: "Armored Convoy" };
@@ -66,9 +66,26 @@ export const convoy: typeof schedule = [
   [245, 3, 12],
   [249, 3, 10],
 ];
+// What arrives in a wave: strongest first, with one-based lanes.
+export function waveIntel(plan: typeof schedule, wave: number) {
+  const found = new Map<
+    number,
+    { id: number; count: number; lanes: number[] }
+  >();
+  for (const [second, lane, id] of plan) {
+    if (second < starts[wave] || second >= (starts[wave + 1] ?? Infinity))
+      continue;
+    const entry = found.get(id) ?? { id, count: 0, lanes: [] };
+    entry.count++;
+    if (!entry.lanes.includes(lane + 1)) entry.lanes.push(lane + 1);
+    found.set(id, entry);
+  }
+  for (const entry of found.values()) entry.lanes.sort();
+  return [...found.values()].sort((a, b) => b.id - a.id);
+}
 export function scoreKey(game: Battle) {
   return (
-    (game.mode === "quick" ? "briar-v6-" : "briar-convoy-v1-") + game.level
+    (game.mode === "quick" ? "briar-v7-" : "briar-convoy-v2-") + game.level
   );
 }
 export function saveBest(

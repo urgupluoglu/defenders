@@ -19,6 +19,7 @@ export function previewScene() {
     [2, 45],
   ])
     game.deploy(id, k);
+  game.lead(35);
   for (let d of game.units) {
     d.cd = 0;
     d.ready = 300 + d.id * 4;
@@ -50,6 +51,7 @@ export function stagePreview(game: Battle) {
       459: 2,
       493: 0,
       529: 1,
+      560: 15,
     } as Record<number, number>
   )[game.time];
   if (id !== undefined)

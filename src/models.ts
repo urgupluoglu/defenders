@@ -60,6 +60,6 @@ export function loadModel(id: number) {
   return pending.get(id)!;
 }
 export const loadOpening = () =>
-  Promise.all(Array.from({ length: 9 }, (_, id) => loadModel(id)));
+  Promise.all([0, 1, 2, 3, 4, 5, 6, 7, 8, 15].map(loadModel));
 export const loadAll = () =>
-  Promise.all(Array.from({ length: 15 }, (_, id) => loadModel(id)));
+  Promise.all(Array.from({ length: 16 }, (_, id) => loadModel(id)));

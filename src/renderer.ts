@@ -1,4 +1,10 @@
-import { TICKS_PER_SECOND as Hz } from "./config";
+import {
+  TICKS_PER_SECOND as Hz,
+  hero,
+  isEnemy,
+  UnitId,
+  weakness,
+} from "./config";
 import { attackFrame, recovery, walkFrame, trajectory } from "./motion";
 import { starts } from "./config";
 import { graphicsMode } from "./graphics";
@@ -7,7 +13,7 @@ import { paintBattle } from "./effects";
 
 import * as B from "./engine";
 import { templates, loadAll, loadModel } from "./models";
-import { names, saveBest } from "./encounters";
+import { waveIntel, names, saveBest } from "./encounters";
 import { mountReport } from "./reportView";
 import type { controls } from "./boot";
 import { roles, stats, sideRange, powers, traits, how } from "./config";
@@ -768,6 +774,10 @@ gl_FragColor=vec4(c,1.);
       pose: new Array<number>(264).fill(0),
       start: game.clock,
       first: true,
+      x: u.x,
+      lane: u.lane,
+      last: u.x,
+      slide: 0,
     };
   }
   let dark = new B.StandardMaterial("shadow", scene),
@@ -862,6 +872,31 @@ gl_FragColor=vec4(c,1.);
     shot.position.set(a.x, a.y, a.z);
     shot.rotation.set(0, a.yaw, a.pitch);
   }
+  const shown = (u: Unit): { x: number; lane: number } => visuals.get(u) ?? u;
+  // The simulation moves units at once. Draw Attila running and enemies sliding.
+  function glide(u: Unit, v: ReturnType<typeof createBody>) {
+    const dt = game.paused ? 0 : Math.min(0.1, engine.getDeltaTime() / 1000);
+    if (u.id === UnitId.Attila) {
+      const dx = u.x - v.x,
+        dz = u.lane - v.lane,
+        far = Math.hypot(dx, dz),
+        step = hero.run * Hz * dt;
+      if (far <= step || !u.hp) {
+        v.x = u.x;
+        v.lane = u.lane;
+        return undefined;
+      }
+      v.x += (dx * step) / far;
+      v.lane += (dz * step) / far;
+      return Math.atan2(dx, dz);
+    }
+    if (u.x - v.last > 0.1) v.slide += u.x - v.last;
+    v.last = u.x;
+    v.slide *= Math.exp(-dt * 9);
+    v.x = u.x - v.slide;
+    v.lane = u.lane;
+    return undefined;
+  }
   function animateUnit(u: Unit) {
     if (!visuals.has(u)) visuals.set(u, createBody(u));
     let v = visuals.get(u)!,
@@ -869,16 +904,21 @@ gl_FragColor=vec4(c,1.);
       { frames, sz } = templates[u.id],
       t = sceneTime - u.attack,
       age = game.clock - v.start,
-      hit = sceneTime - u.hit;
+      hit = sceneTime - u.hit,
+      running = glide(u, v),
+      lunge = u.id === UnitId.Attila ? (sceneTime - u.flash) / 16 : 1;
     projectile(u, t);
     let first = 0,
       phase = (((game.clock + accum + u.x * 14 + 150) % 84) / 84) * 31;
     if (u.dead !== null) {
       first = 56;
       phase = Math.min(23, (sceneTime - u.dead) * 1.24);
-    } else if (celebrate && u.id < 8) {
+    } else if (celebrate > 0.9 && !isEnemy(u.id)) {
       first = 116;
       phase = (celebrate * 26) % 27;
+    } else if (running !== undefined || lunge < 1) {
+      first = 165;
+      phase = ((performance.now() / 700) % 1) * 23;
     } else if (u.stop > game.time) {
       first = 104;
       phase = 4;
@@ -920,28 +960,41 @@ gl_FragColor=vec4(c,1.);
             ? new V(0.04, 0.25, 0.42)
             : V.Zero(),
       );
-    let dir = u.id >= 8 ? -1 : 1,
+    let dir = isEnemy(u.id) ? -1 : 1,
       thrust =
         t < 15
           ? u.id === 14 && t < 6
             ? -0.13 * Math.sin((t * Math.PI) / 6)
             : Math.sin((t * Math.PI) / 15) * (u.id === 14 ? 0.15 : 0.086)
           : 0;
-    body.position.set(u.x + dir * thrust, 0.057, u.lane - 2.5);
-    const rest = u.id >= 8 ? -1.31 : 0.81;
+    if (lunge < 1) thrust = 1.1 * Math.sin(Math.max(0, lunge) * Math.PI);
+    // Attila drops in from above.
+    const fall =
+      u.id === UnitId.Attila && !calm.matches && landedAt > 0
+        ? Math.max(0, 1 - (performance.now() - landedAt) / 260)
+        : 0;
+    body.position.set(
+      v.x + dir * thrust,
+      0.057 + 3.4 * fall * fall,
+      v.lane - 2.5,
+    );
+    const rest = isEnemy(u.id) ? -1.31 : 0.81;
     const facing =
-      t < recovery(u.id) && Number.isFinite(u.target)
-        ? Math.atan2(u.target - u.x, u.targetLane - u.lane)
-        : rest;
+      running ??
+      (lunge < 1
+        ? Math.PI / 2
+        : t < recovery(u.id) && Number.isFinite(u.target)
+          ? Math.atan2(u.target - u.x, u.targetLane - u.lane)
+          : rest);
     const turn = facing - body.rotation.y;
     body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
     body.scaling.setAll(
-      0.448 *
+      (u.id === UnitId.Attila ? 0.49 : 0.448) *
         (age < 10
           ? 0.8 + 0.2 * Math.min(1, age / 6) + 0.07 * Math.sin(age * 0.314)
           : 1),
     );
-    shadow.position.set(u.x + 0.045, 0.059, u.lane - 2.52);
+    shadow.position.set(v.x + dir * thrust + 0.045, 0.059, v.lane - 2.52);
   }
   function project(x: number, y: number, z: number) {
     return V.Project(
@@ -952,7 +1005,7 @@ gl_FragColor=vec4(c,1.);
     );
   }
   const unitAt = (k: number) =>
-    game.units.find((u) => u.k === k && u.id < 8 && u.hp);
+    game.units.find((u) => u.k === k && !isEnemy(u.id) && u.hp);
   function select(k: number) {
     if (preview) return;
     if (game.paused || game.end) return;
@@ -961,6 +1014,26 @@ gl_FragColor=vec4(c,1.);
     let d = unitAt(k);
     if (d) {
       choice = -1;
+    } else if (k >= 0 && choice === UnitId.Attila) {
+      const fresh = !game.hero.unit;
+      if (!game.lead(k)) {
+        update(
+          msg,
+          heroWait() ? "Attila is not ready yet." : "That cell is blocked.",
+        );
+        return;
+      }
+      if (fresh) {
+        landedAt = performance.now();
+        sound.cue("hero");
+        caption(
+          "Attila, the Wolf King",
+          "Defenders beside him attack faster",
+          1.7,
+        );
+      }
+      choice = -1;
+      hover = -1;
     } else if (k >= 0 && choice >= 0) {
       if (!game.deploy(choice, k)) {
         update(
@@ -977,6 +1050,171 @@ gl_FragColor=vec4(c,1.);
     }
     sync();
   }
+  const intel = document.getElementById("intel")!,
+    intelToggle = document.getElementById("intelToggle")!,
+    intelList = document.getElementById("intelList")!;
+  let intelShown = "";
+  intelToggle.onclick = () =>
+    intelToggle.setAttribute(
+      "aria-expanded",
+      String(intelToggle.getAttribute("aria-expanded") === "false"),
+    );
+  // During preparation this is the first wave, afterwards the one that follows.
+  function showIntel() {
+    const wave = game.prep ? 0 : game.stage + 1;
+    const hide =
+      startMenu || preview || !!game.end || wave > 5 || !!game.bossBreak;
+    if (intel.hidden !== hide) intel.hidden = hide;
+    const key = game.mode + wave;
+    if (hide || intelShown === key) return;
+    intelShown = key;
+    intelToggle.textContent =
+      wave === 5
+        ? "Next · The Warlord"
+        : wave
+          ? "Next · Wave " + (wave + 1)
+          : "First wave";
+    intelList.replaceChildren(
+      ...waveIntel(game.schedule, wave).map(({ id, count, lanes }) => {
+        const row = document.createElement("li"),
+          face = document.createElement("img"),
+          name = document.createElement("b"),
+          hint = document.createElement("span");
+        face.src = "/card" + id + ".jpg";
+        face.alt = "";
+        name.style.font = "inherit";
+        name.style.fontWeight = "700";
+        name.textContent =
+          count +
+          " × " +
+          roles[id] +
+          " · " +
+          (lanes.length > 1 ? "Lanes " : "Lane ") +
+          lanes.join(", ");
+        hint.textContent = weakness[id];
+        row.append(face, name, hint);
+        return row;
+      }),
+    );
+  }
+  // Short staged moments. The battle waits, so they never affect its result.
+  const moment = document.getElementById("moment")!;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let captionLeft = 0,
+    arrival = 0,
+    bossSeen = false,
+    landedAt = -1,
+    blow: { x: number; lane: number } | undefined,
+    held: { x: number; y: number; z: number; zoom: number } | undefined;
+  function caption(title: string, detail: string, seconds: number) {
+    const small = document.createElement("small");
+    small.textContent = detail;
+    moment.replaceChildren(title, small);
+    moment.classList.add("on");
+    captionLeft = seconds;
+  }
+  function aim(x: number, lane: number, closer: number, strength: number) {
+    held ??= { x: focus.x, y: focus.y, z: focus.z, zoom };
+    const q = strength * strength * (3 - 2 * strength);
+    focus.set(
+      held.x + (x - held.x) * q,
+      held.y,
+      held.z + (lane - 2.5 - held.z) * q,
+    );
+    zoom = held.zoom + (Math.max(closer, held.zoom) - held.zoom) * q;
+    fit();
+  }
+  function release() {
+    if (held) {
+      focus.set(held.x, held.y, held.z);
+      zoom = held.zoom;
+      held = undefined;
+      fit();
+    }
+    arrival = 0;
+    document.body.classList.remove("cinema");
+  }
+  function clearMoments() {
+    release();
+    bossSeen = false;
+    landedAt = -1;
+    blow = undefined;
+    captionLeft = 0;
+    moment.classList.remove("on");
+  }
+  const ARRIVAL = 2.6;
+  // Returns true while the battle should wait.
+  function stageMoments(dt: number) {
+    if (captionLeft > 0 && !game.paused) {
+      captionLeft -= dt;
+      if (captionLeft <= 0) moment.classList.remove("on");
+    }
+    if (preview || startMenu) return false;
+    const boss = game.units.find((u) => u.id === UnitId.Warlord && u.hp > 0);
+    if (boss && !bossSeen && !game.end) {
+      bossSeen = true;
+      sound.cue("boss");
+      caption(
+        "The Orc Warlord",
+        "Interrupt his Slam with Stun, Freeze or Charge",
+        ARRIVAL,
+      );
+      if (!calm.matches && !less.checked) {
+        arrival = ARRIVAL;
+        document.body.classList.add("cinema");
+      }
+    }
+    if (arrival > 0 && boss) {
+      if (game.paused) return true;
+      arrival -= dt;
+      if (arrival <= 0) release();
+      else
+        aim(
+          boss.x - 0.6,
+          boss.lane,
+          2.1,
+          Math.min(1, (ARRIVAL - arrival) / 0.6, arrival / 0.5),
+        );
+      return arrival > 0;
+    }
+    if (celebrate > 0 && blow && !calm.matches && !less.checked)
+      aim(
+        blow.x,
+        blow.lane,
+        1.9,
+        Math.min(1, celebrate / 0.5, Math.max(0, (3 - celebrate) / 0.8)),
+      );
+    return false;
+  }
+  // The tap that skips the entrance must not also reach the battlefield.
+  addEventListener(
+    "pointerdown",
+    (e) => {
+      if (arrival <= 0 || game.paused) return;
+      e.stopPropagation();
+      captionLeft = Math.min(captionLeft, 0.01);
+      release();
+    },
+    true,
+  );
+  const chief = document.querySelector<HTMLButtonElement>("#hero")!,
+    chiefState = chief.querySelector("em")!;
+  // Whole seconds until Attila can be placed or moved. Planning has no cooldown.
+  function heroWait() {
+    const { unit, move, respawn } = game.hero;
+    if (unit && (game.prep || game.bossBreak)) return 0;
+    return Math.max(0, Math.ceil(((unit ? move : respawn) - game.time) / Hz));
+  }
+  function chooseHero() {
+    if (game.paused || game.end) return;
+    hover = -1;
+    confirming = false;
+    selected = game.hero.unit?.k ?? -1;
+    choice = choice === UnitId.Attila || heroWait() ? -1 : UnitId.Attila;
+    sync();
+  }
+  chief.onclick = chooseHero;
+  chief.title = traits[UnitId.Attila] + " · " + how[UnitId.Attila];
   let startMenu = true,
     guide = true,
     used = false,
@@ -995,6 +1233,8 @@ gl_FragColor=vec4(c,1.);
     };
   });
   function startBattle() {
+    clearMoments();
+    intelShown = "";
     celebrate = 0;
     hover = -1;
     game = battle(
@@ -1040,6 +1280,7 @@ gl_FragColor=vec4(c,1.);
       marker.position.y = 0.065;
     }
     buttons.forEach((b, i) => b.classList.toggle("active", i === choice));
+    chief.classList.toggle("active", choice === UnitId.Attila);
     ability.hidden = sell.hidden = !d;
     if (d) {
       update(
@@ -1065,6 +1306,16 @@ gl_FragColor=vec4(c,1.);
                   ? " · Full healing"
                   : ""),
       );
+      if (d.id === UnitId.Attila) {
+        const pause = heroWait();
+        if (choice === d.id) update(msg, "Tap a free cell to send him there.");
+        else if (game.time >= errorUntil)
+          update(msg, "Aura +15% attack speed · Charge hits 3 cells ahead");
+        sell.disabled = pause > 0;
+        update(sell, pause ? "Move · " + pause + "s" : "Move");
+        return;
+      }
+      sell.disabled = false;
       update(
         sell,
         (confirming ? "Confirm +" : "Remove +") + stats[d.id][1] / 2,
@@ -1097,6 +1348,7 @@ gl_FragColor=vec4(c,1.);
   };
   sell.onclick = () => {
     if (game.paused || game.end) return;
+    if (unitAt(selected)?.id === UnitId.Attila) return chooseHero();
     if (confirming) {
       game.sell(unitAt(selected)!);
       select(-1);
@@ -1169,13 +1421,15 @@ gl_FragColor=vec4(c,1.);
     let k = pick(x, y);
     if (choice < 0 && k >= 0)
       for (let u of game.units)
-        if (u.hp && u.id < 8) {
-          let p = project(u.x, 0.54, u.lane - 2.5);
+        if (u.hp && !isEnemy(u.id)) {
+          const { x: ux, lane } = shown(u);
+          let p = project(ux, 0.54, lane - 2.5);
           if (Math.hypot(p.x - x, p.y - y) < 17 * zoom) return u.k;
         }
     return k;
   }
   function hud() {
+    showIntel();
     if (preview) return;
     const placement = game.placement;
     undo.hidden = !placement || game.paused || !!game.end;
@@ -1226,6 +1480,24 @@ gl_FragColor=vec4(c,1.);
       const disabled = game.gold < stats[i][1];
       if (b.disabled !== disabled) b.disabled = disabled;
     });
+    const rest = heroWait(),
+      down = !game.hero.unit && rest > 0;
+    update(
+      chiefState,
+      down
+        ? "Returns " + rest + "s"
+        : !game.hero.unit
+          ? "Free"
+          : rest
+            ? "Move " + rest + "s"
+            : "Move ready",
+    );
+    chief.disabled = down;
+    chief.classList.toggle("down", down);
+    chief.style.setProperty(
+      "--rest",
+      String(down ? (rest * Hz) / hero.respawn : 0),
+    );
     let allies = game.units.filter((u) => u.id < 8 && u.hp);
     const hideLesson =
       !guide ||
@@ -1244,12 +1516,17 @@ gl_FragColor=vec4(c,1.);
             ? game.mode === "convoy"
               ? "Try Clubmen in lanes 1, 3 and 5."
               : "Try Archers in lanes 2 and 4, then a Swordsman in lane 6."
-            : "Call the first wave or wait for the countdown."
+            : !game.hero.unit
+              ? "Place Attila for free. Defenders beside him attack faster."
+              : "Call the first wave or wait for the countdown."
         : allies.some((u) => u.cd <= game.time)
           ? "Select a ✦ defender and tap its ability when a target is in range."
           : "Abilities charge for about 8 seconds during combat.",
     );
-    if (selected >= 0 && !sell.hidden) sync();
+    if (selected >= 0 && !sell.hidden) {
+      if (unitAt(selected)) sync();
+      else select(-1);
+    }
     if (selected < 0 && game.time === 1) sync();
 
     const until = starts[game.stage + 1] * 30 - game.time;
@@ -1294,7 +1571,7 @@ gl_FragColor=vec4(c,1.);
     if (
       game.end &&
       shade.hidden &&
-      (game.end !== "Village defended" || celebrate > 1.1)
+      (game.end !== "Village defended" || celebrate > 3.2)
     )
       modal();
   }
@@ -1407,10 +1684,36 @@ gl_FragColor=vec4(c,1.);
     }
     return !blocked;
   }
+  let slamSeen = -1000,
+    breakSeen = -1000;
+  function noteEvents(finished: boolean) {
+    const boss = game.units.find((u) => u.id === UnitId.Warlord);
+    if (boss && boss.flash === game.time && slamSeen !== game.time) {
+      slamSeen = game.time;
+      sound.cue("slam");
+    }
+    if (boss?.broke && boss.broke !== breakSeen) {
+      breakSeen = boss.broke;
+      sound.cue("break");
+    }
+    if (finished && game.end === "Village defended") {
+      blow = game.units
+        .filter((u) => isEnemy(u.id) && u.dead !== null)
+        .sort((a, b) => b.dead! - a.dead!)[0];
+      sound.cue("win");
+      caption(
+        "Village defended",
+        game.kills + (game.kills === 1 ? " enemy" : " enemies") + " defeated",
+        3,
+      );
+    }
+  }
   engine.runRenderLoop(() => {
     if (document.hidden) return;
     if (!game.paused && !game.end) graphics.sample(engine.getDeltaTime());
-    accum += Math.min(0.5, engine.getDeltaTime() / 1000) * (preview ? 30 : Hz);
+    const elapsed = Math.min(0.5, engine.getDeltaTime() / 1000);
+    if (stageMoments(elapsed)) accum = 0;
+    else accum += elapsed * (preview ? 30 : Hz);
     if (!preview && !startMenu && !game.paused && !ready()) {
       accum = 0;
       load.hidden = false;
@@ -1422,8 +1725,10 @@ gl_FragColor=vec4(c,1.);
         if (game.time >= 660) game = previewScene();
         stagePreview(game);
       }
+      const ended = game.end;
       game.tick();
       accum--;
+      if (!preview) noteEvents(!ended && !!game.end);
     }
     for (let [u, v] of visuals)
       if (!game.units.includes(u)) {
@@ -1433,7 +1738,13 @@ gl_FragColor=vec4(c,1.);
         visuals.delete(u);
       }
     sceneTime =
-      game.time + (game.paused || game.end || game.bossBreak ? 0 : accum);
+      game.time +
+      // The final blow plays out in slow motion after the result is decided.
+      (game.end === "Village defended"
+        ? Math.min(19, celebrate * 13)
+        : game.paused || game.end || game.bossBreak
+          ? 0
+          : accum);
     if (game.end === "Village defended")
       celebrate += engine.getDeltaTime() / 1000;
     sound.tick(game);
@@ -1463,6 +1774,9 @@ gl_FragColor=vec4(c,1.);
       preview,
       less: less.checked || graphics.low,
       chimneys,
+      at: shown,
+      landed: landedAt > 0 ? (performance.now() - landedAt) / 1000 - 0.26 : -1,
+      won: celebrate,
     });
     hud();
     if (!load.hidden) {

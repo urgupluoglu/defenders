@@ -51,6 +51,15 @@ function App() {
       </header>
 
       <footer>
+        <nav id="heroCard">
+          <button id="hero">
+            <img alt="" src="/card15.jpg" />
+            <div>
+              Attila
+              <em>Free</em>
+            </div>
+          </button>
+        </nav>
         <Deck />
         <section id="tips">
           <small id="label">Protect the marked lanes</small>
@@ -77,7 +86,7 @@ function App() {
       <div id="shade" hidden>
         <section>
           <small>
-            Defenders · Attila’s Army · <span className="version">v1.3</span>
+            Defenders · Attila’s Army · <span className="version">v1.4</span>
           </small>
           <b id="result"></b>
           <p id="summary"></p>
@@ -93,6 +102,11 @@ function App() {
         <span id="lessonText"></span>
         <button id="skipGuide">Skip</button>
       </section>
+      <aside id="intel" aria-label="Next wave" hidden>
+        <button id="intelToggle" aria-expanded="true" />
+        <ul id="intelList" />
+      </aside>
+      <div id="moment" role="status" />
       <Menu />
 
       <button id="exitPreview">← Back to menu</button>
@@ -115,7 +129,7 @@ function Menu() {
     <div id="welcome" hidden>
       <section>
         <small>
-          Defenders · Quick demo · <span className="version">v1.3</span>
+          Defenders · Quick demo · <span className="version">v1.4</span>
         </small>
         <b>Attila’s Army</b>
         <label>

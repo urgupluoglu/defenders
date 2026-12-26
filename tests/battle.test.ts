@@ -5,35 +5,42 @@ import { covers, UnitId as I } from "../src/config";
 import { freshUnit, type Difficulty } from "../src/types";
 import release from "./release.json";
 for (const r of release)
-  test("release replay " + r.level, () => {
-    const g = battle(r.level as Difficulty);
-    const preparation = g.prep;
-    g.call();
-    const points = [];
-    for (let i = 0; i < 300 * Hz && !g.end; i++) {
-      if (g.bossBreak) g.call();
-      for (const [time, id, k] of r.inputs)
-        if (time === i) expect(g.deploy(id, k)).toBe(true);
-      g.tick();
-      if (g.time % 900 === 0 || g.end)
-        expect((g.speed * Hz) / 30).toBeCloseTo(1.3);
-      if (g.time % 900 === 0 || g.end)
-        points.push([
-          g.time,
-          g.gold,
-          g.cleared,
-          g.kills,
-          g.spent.size,
-          g.score,
-          g.end,
-        ]);
-    }
-    expect(g.end).toBe(
-      r.level === "Hard" ? "Village breached" : "Village defended",
-    );
-    expect(preparation + g.time + 10 * Hz).toBeLessThan(300 * Hz);
-    expect(points).toEqual(r.checkpoints);
-  });
+  test(
+    "release replay " + r.level + (r.skills ? " with abilities" : ""),
+    () => {
+      const g = battle(r.level as Difficulty);
+      const preparation = g.prep;
+      g.call();
+      const points = [];
+      for (let i = 0; i < 300 * Hz && !g.end; i++) {
+        if (g.bossBreak) g.call();
+        for (const [time, id, k] of r.inputs)
+          if (time === i) expect(g.deploy(id, k)).toBe(true);
+        if (r.skills) for (const u of [...g.units]) g.activate(u);
+        g.tick();
+        if (g.time % 900 === 0 || g.end)
+          expect((g.speed * Hz) / 30).toBeCloseTo(1.3);
+        if (g.time % 900 === 0 || g.end)
+          points.push([
+            g.time,
+            g.gold,
+            g.cleared,
+            g.kills,
+            g.spent.size,
+            g.score,
+            g.end,
+          ]);
+      }
+      expect(g.end).toBe(
+        // The same formation needs its abilities on Normal and more than that on Hard.
+        r.level === "Easy" || (r.level === "Normal" && r.skills)
+          ? "Village defended"
+          : "Village breached",
+      );
+      expect(preparation + g.time + 10 * Hz).toBeLessThan(300 * Hz);
+      expect(points).toEqual(r.checkpoints);
+    },
+  );
 test("coverage", () => {
   expect(covers(I.Archer, 1, 1)).toBe(false);
   expect(covers(I.Sorcerer, 2, -1)).toBe(true);

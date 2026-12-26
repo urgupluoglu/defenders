@@ -1,5 +1,6 @@
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { chosen, designs, dress } from "./attila.js";
 const loader = new GLTFLoader();
 const roles = [
   "Swordsman",
@@ -32,8 +33,16 @@ const actions = "C S C R M M B M C C C R M C C".split(" ").map(
       B: "Block_Attack",
     })[k],
 );
+// ID 15 is Attila. The design viewer builds every candidate from there on.
+const candidates = window.heroDesigns ? designs : [designs[chosen]];
+for (const { name, base } of candidates) {
+  roles.push(name);
+  names.push(base);
+  actions.push("1H_Melee_Attack_Slice_Diagonal");
+}
 async function show() {
   for (let [id, role] of roles.entries()) {
+    if (window.heroDesigns && id < 15) continue;
     let name = names[id];
     let g = await loader.parseAsync(
       Uint8Array.from(atob(data[name]), (c) => c.charCodeAt(0)).buffer,
@@ -127,6 +136,7 @@ async function show() {
       null,
       [],
       ["2H_Axe"],
+      ...candidates.map(() => []),
     ][id];
     if (equip)
       for (let side of ["handslotl", "handslotr"])
@@ -233,7 +243,7 @@ async function show() {
         }
       });
     }
-    if (id >= 8) {
+    if (id >= 8 && id < 15) {
       m.traverse((n) => {
         if (n.name.endsWith("_Head") || /Hat|Hood|Helmet/.test(n.name))
           n.visible = false;
@@ -686,6 +696,18 @@ async function show() {
       }
     }
 
+    if (id >= 15)
+      dress(designs.indexOf(candidates[id - 15]), {
+        m,
+        node,
+        part,
+        ball,
+        tip,
+        ring,
+        band,
+        use: (target) => (h = target),
+      });
+
     m.updateMatrixWorld(true);
     let buf = new ArrayBuffer(3000000),
       dv = new DataView(buf),
@@ -747,6 +769,7 @@ async function show() {
           if (dye && b > g * 1.18 && b > 0.037 && b > r * 0.73)
             col.copy(dye.value).multiplyScalar(0.22 + b * 1.4);
         }
+        if (im) n.userData.paint?.(col, n.name);
         col.convertLinearToSRGB();
         for (let f of col.toArray()) dv.setUint8(ptr++, Math.min(255, f * 255));
       }
@@ -803,6 +826,7 @@ async function show() {
       ["Hit_A", 12],
       ["Cheer", 28],
       ["Spellcast_Raise", 21],
+      ...(id >= 15 ? [["Running_A", 24]] : []),
     ]) {
       let clip = g.animations.find((a) => a.name === cn);
       mix.stopAllAction();

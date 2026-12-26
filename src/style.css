@@ -633,3 +633,165 @@ progress::-moz-progress-bar {
     width: 65px;
   }
 }
+
+#heroCard {
+  border-color: #ffd37a;
+}
+#hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  width: clamp(78px, 7.4vw, 104px);
+  font-size: clamp(11px, 1vw, 14px);
+}
+#hero img {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+#hero em {
+  display: block;
+  color: #ffda8b;
+  font-style: normal;
+  white-space: nowrap;
+}
+#hero.active em,
+#hero:not(:disabled):hover em {
+  color: #523913;
+}
+/* The portrait refills with colour while he recovers. */
+#hero.down {
+  opacity: 1;
+}
+#hero.down img {
+  filter: grayscale(1) brightness(0.6);
+}
+#hero.down div {
+  background: linear-gradient(#ffd37a, #ffd37a) left bottom /
+    calc(100% * (1 - var(--rest))) 3px no-repeat;
+  padding-bottom: 5px;
+}
+
+#intel {
+  position: absolute;
+  left: 1.6%;
+  top: 25%;
+  width: 232px;
+  background: #152a28e8;
+  border: 1px solid #f5d49050;
+  border-radius: 12px;
+  padding: 4px 6px 6px;
+}
+#intelToggle {
+  width: 100%;
+  min-height: 32px;
+  padding: 6px;
+  text-align: left;
+  color: #ffda8b;
+}
+#intelToggle:hover {
+  color: #242c24;
+}
+#intelToggle::after {
+  content: "Hide";
+  float: right;
+  font-weight: 400;
+}
+#intelToggle[aria-expanded="false"]::after {
+  content: "Show";
+}
+#intelToggle[aria-expanded="false"] + ul {
+  display: none;
+}
+#intelList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#intelList li {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 0 8px;
+  padding: 3px 4px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+#intelList img {
+  grid-row: span 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+#intelList span {
+  color: #c9d6c9;
+}
+.watching #intel,
+.cinema #intel,
+.cinema #lesson,
+.cinema #hint,
+.cinema footer,
+.cinema header,
+.cinema #zoom {
+  display: none !important;
+}
+#moment {
+  position: absolute;
+  inset: auto 0 17%;
+  text-align: center;
+  font: bold clamp(28px, 4.6vw, 58px) / 1.1 Georgia;
+  color: #ffe9b8;
+  text-shadow:
+    0 3px 0 #3a1d12,
+    0 0 26px #000a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#moment small {
+  font: 600 clamp(14px, 1.5vw, 18px) system-ui;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #fff4d6;
+}
+#moment.on {
+  opacity: 1;
+}
+body::before,
+body::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #0b1514;
+  transition: height 0.35s;
+  z-index: 1;
+  pointer-events: none;
+}
+body::before {
+  top: 0;
+}
+body::after {
+  bottom: 0;
+}
+body.cinema::before,
+body.cinema::after {
+  height: 9%;
+}
+@media (max-height: 700px), (max-width: 980px) {
+  #intel {
+    width: 200px;
+  }
+  #intelList span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #moment,
+  body::before,
+  body::after {
+    transition: none;
+  }
+}

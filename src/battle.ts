@@ -2,6 +2,12 @@ import { convoy, type Encounter } from "./encounters";
 import {
   TICKS_PER_SECOND as Hz,
   COMBAT_PACE,
+  RULES,
+  hero,
+  inAura,
+  isEnemy,
+  might,
+  slam,
   stats,
   covers,
   cooldown,
@@ -17,7 +23,12 @@ export function battle(
   const mult = { Easy: 0.8, Normal: 1, Hard: 1.2 }[level],
     sold = Array.from({ length: 8 }, (): number[] => []);
   const g: Battle = {
+    rules: RULES,
+    step: 0,
+    log: [],
+    hero: { move: 0, respawn: 0, charge: 300 },
     call,
+    lead,
     deploy,
     undo,
     sell,
@@ -50,7 +61,7 @@ export function battle(
     clock: 0,
   };
   function add(id: number, x: number, lane: number, k: number) {
-    let max = stats[id][0] * (id >= 8 ? mult : 1);
+    let max = stats[id][0] * (isEnemy(id) ? mult : 1);
     let u = freshUnit(
       id,
       x,
@@ -63,10 +74,48 @@ export function battle(
     return u;
   }
   function call() {
-    if (!g.paused && !g.end) {
-      g.prep = 0;
-      g.bossBreak = 0;
+    if (g.paused || g.end) return false;
+    g.log.push([g.step, "call"]);
+    g.prep = 0;
+    g.bossBreak = 0;
+    return true;
+  }
+  function free(x: number, lane: number) {
+    return !g.units.some(
+      (u) => u.hp > 0 && u.lane === lane && Math.abs(u.x - x) < 0.59,
+    );
+  }
+  // Place Attila, or send him to another cell. Planning time costs no cooldown.
+  function lead(k: number) {
+    const h = g.hero;
+    if (g.paused || g.end || !Number.isInteger(k) || k < 0 || k >= 60)
+      return false;
+    const x = (k % 10) - 4.5,
+      lane = Math.floor(k / 10),
+      planning = g.prep > 0 || g.bossBreak > 0;
+    if (!free(x, lane)) return false;
+    if (!h.unit) {
+      if (g.time < h.respawn) return false;
+      h.unit = add(15, x, lane, k);
+      h.unit.cd = Math.max(h.charge, g.time);
+    } else {
+      const u = h.unit;
+      if (!planning && g.time < h.move) return false;
+      if (!planning)
+        u.travel =
+          g.time +
+          Math.ceil(
+            Math.sqrt((x - u.x) ** 2 + (lane - u.lane) ** 2) / hero.run,
+          );
+      u.x = x;
+      u.lane = lane;
+      u.k = k;
+      u.attack = -100;
+      u.ready = 0;
     }
+    if (!planning) h.move = g.time + hero.move;
+    g.log.push([g.step, "lead", k]);
+    return true;
   }
   function deploy(id: number, k: number) {
     if (
@@ -83,25 +132,27 @@ export function battle(
     if (g.gold < stats[id][1]) return false;
     let x = (k % 10) - 4.5,
       lane = Math.floor(k / 10);
-    if (
-      g.units.some(
-        (u) => u.hp > 0 && u.lane === lane && Math.abs(u.x - x) < 0.59,
-      )
-    )
-      return false;
+    if (!free(x, lane)) return false;
     g.placement = { unit: add(id, x, lane, k), remaining: 3 * Hz };
     g.gold -= stats[id][1];
+    g.log.push([g.step, "deploy", id, k]);
     return true;
   }
   function undo() {
     const unit = g.placement?.unit;
-    if (!unit || !sell(unit)) return false;
+    if (!unit || !remove(unit)) return false;
     // Keep the normal cooldown protection but refund the other half too.
     g.gold += stats[unit.id][1] / 2;
+    g.log.push([g.step, "undo"]);
     return true;
   }
   function sell(u: Unit) {
-    if (g.paused || g.end || !g.units.includes(u) || u.id >= 8 || u.hp <= 0)
+    if (!remove(u)) return false;
+    g.log.push([g.step, "sell", u.k]);
+    return true;
+  }
+  function remove(u: Unit) {
+    if (g.paused || g.end || !g.units.includes(u) || u.id > 7 || u.hp <= 0)
       return false;
     if (g.placement?.unit === u) delete g.placement;
     if (u.cd > g.time) {
@@ -112,27 +163,33 @@ export function battle(
     g.units.splice(g.units.indexOf(u), 1);
     return true;
   }
-  function hit(u: Unit, d: number, gate = false) {
-    if (u.id >= 8 && !gate) g.lanes[u.lane].damage += Math.min(u.hp, d);
+  function hit(u: Unit, d: number, gate = false, skill = false) {
+    if (isEnemy(u.id) && !gate) g.lanes[u.lane].damage += Math.min(u.hp, d);
     u.hp = Math.max(0, u.hp - d);
     u.hit = g.time;
     if (!u.hp) {
       if (g.placement?.unit === u) delete g.placement;
       u.dead = g.time;
-      if (u.id >= 8) {
+      if (g.hero.unit === u) {
+        delete g.hero.unit;
+        g.hero.respawn = g.time + hero.respawn;
+        g.hero.charge = u.cd;
+      }
+      if (isEnemy(u.id)) {
         g.cleared++;
         if (!gate && u.id !== 14) {
           g.kills++;
           g.lanes[u.lane].kills++;
-          g.gold += stats[u.id][6]!;
+          g.gold += stats[u.id][6]! + (skill ? might.bonus : 0);
         }
       }
     }
   }
-  const distance = (a: Unit, b: Unit) => Math.hypot(a.x - b.x, a.lane - b.lane);
+  const distance = (a: Unit, b: Unit) =>
+    Math.sqrt((a.x - b.x) ** 2 + (a.lane - b.lane) ** 2);
   function targets(d: Unit) {
     const list = g.units.filter(
-      (e) => e.hp && e.id >= 8 && covers(d.id, e.x - d.x, e.lane - d.lane),
+      (e) => e.hp && isEnemy(e.id) && covers(d.id, e.x - d.x, e.lane - d.lane),
     );
     const cluster = (e: Unit) => list.filter((a) => distance(a, e) <= 1).length;
     const speed = (e: Unit) => stats[e.id][5]!;
@@ -153,7 +210,7 @@ export function battle(
         (a) =>
           a !== d &&
           a.hp &&
-          a.id < 8 &&
+          !isEnemy(a.id) &&
           a.hp < a.max &&
           covers(7, a.x - d.x, a.lane - d.lane),
       )
@@ -161,15 +218,16 @@ export function battle(
   }
 
   function heal(a: Unit, n: number) {
-    if (a.id < 8) g.lanes[a.lane].healing += Math.min(n, a.max - a.hp);
+    if (!isEnemy(a.id)) g.lanes[a.lane].healing += Math.min(n, a.max - a.hp);
     a.hp = Math.min(a.max, a.hp + n);
     a.healed = g.time;
   }
-  function strike(d: Unit, e: Unit, n: number) {
+  function strike(d: Unit, e: Unit, n: number, skill = false) {
     hit(
       e,
       n *
         (d.lane !== e.lane ? 0.75 : 1) *
+        (g.time < (e.broke ?? -Infinity) + slam.stagger ? slam.exposed : 1) *
         (e.id === 14 && d.id === 3
           ? 0.55
           : e.id === 10
@@ -179,14 +237,31 @@ export function battle(
                 ? 1.5
                 : 1
             : 1),
+      false,
+      skill,
     );
+  }
+  function interrupt(e: Unit) {
+    if (e.id === 14 && e.cast) {
+      e.broke = g.time;
+      e.stop = Math.max(e.stop, g.time + slam.stagger);
+    }
+    e.cast = 0;
+  }
+  // Guard halves incoming damage. Fortify stops it.
+  function wound(target: Unit, incoming: number) {
+    const damage =
+      incoming * (target.guard > g.time - 1 ? (target.id === 6 ? 0 : 0.5) : 1);
+    g.lanes[target.lane].blocked += incoming - damage;
+    hit(target, damage);
   }
   function activate(d?: Unit) {
     if (
       !d ||
       !d.hp ||
       !g.units.includes(d) ||
-      d.id >= 8 ||
+      isEnemy(d.id) ||
+      (d.travel ?? 0) > g.time ||
       g.paused ||
       g.end ||
       g.prep ||
@@ -197,26 +272,45 @@ export function battle(
     let id = d.id,
       list = targets(d);
     if (id === 5)
-      list = g.units.filter((e) => e.hp && e.id >= 8 && e.lane === d.lane);
+      list = g.units.filter((e) => e.hp && isEnemy(e.id) && e.lane === d.lane);
     if (id === 7) list = wounded(d);
+    if (id === 15)
+      list = g.units.filter(
+        (e) =>
+          e.hp &&
+          isEnemy(e.id) &&
+          e.lane === d.lane &&
+          e.x > d.x &&
+          e.x - d.x <= hero.chargeReach,
+      );
     if (!list.length && id !== 0 && id !== 6) return false;
-    d.cd = g.time + cooldown[id] * 30;
+    d.cd = g.time + (id === 15 ? hero.charge : cooldown[id] * 30);
     d.flash = g.time;
     d.arcs = list.slice(0, 4).map((e) => [e.x, e.lane]);
     if (id === 0 || id === 6) d.guard = g.time + (id === 0 ? 180 : 150);
     if (id === 1 || id === 4)
       for (let e of list.slice(0, id === 1 ? 3 : 4))
-        strike(d, e, id === 1 ? 60 : 70);
+        strike(d, e, id === 1 ? might.pierce : might.lightning, true);
     if (id === 2 || id === 5)
       for (let e of list) {
         e.stop = Math.max(e.stop, g.time + (e.id === 14 ? 45 : 90));
         if (id === 2) e.stun = e.stop;
-        e.cast = 0;
+        interrupt(e);
         e.attack = -100;
         e.walk = false;
       }
-    if (id === 3) d.volley = 5;
-    if (id === 7) for (let a of list) heal(a, 100);
+    if (id === 3) d.volley = might.volley;
+    if (id === 7) for (let a of list) heal(a, might.restore);
+    if (id === 15)
+      for (const e of list) {
+        strike(d, e, hero.chargeDamage, true);
+        interrupt(e);
+        e.x = Math.min(
+          5,
+          e.x + (e.id === 14 ? hero.bossKnockback : hero.knockback),
+        );
+      }
+    g.log.push([g.step, "activate", d.k]);
     return true;
   }
 
@@ -231,6 +325,7 @@ export function battle(
   }
   function tick() {
     if (g.paused || g.end) return;
+    g.step++;
     if (g.placement && --g.placement.remaining === 0) delete g.placement;
     if (g.bossBreak) {
       g.bossBreak--;
@@ -250,13 +345,20 @@ export function battle(
     }
     g.units = g.units.filter((u) => u.hp > 0 || g.time - u.dead! < 20);
     let living = g.units.filter((u) => u.hp > 0),
-      enemies = living.filter((u) => u.id >= 8),
-      allies = living.filter((u) => u.id < 8);
+      enemies = living.filter((u) => isEnemy(u.id)),
+      allies = living.filter(
+        (u) => !isEnemy(u.id) && (u.travel ?? 0) <= g.time,
+      );
+    const chief = allies.find((u) => u.id === 15);
+    const pace = (d: Unit) =>
+      chief && d !== chief && inAura(d.x - chief.x, d.lane - chief.lane)
+        ? g.speed * (1 + hero.aura)
+        : g.speed;
     for (let d of allies) {
       if (d.volley && t % 4 === 0) {
         let e = targets(d)[0];
         if (e) {
-          strike(d, e, 15);
+          strike(d, e, 15, true);
           d.target = e.x;
           d.burst = g.time;
         }
@@ -266,7 +368,7 @@ export function battle(
         let target = d.id === 7 ? wounded(d)[0] : targets(d)[0];
         if (target) {
           d.attack = g.time;
-          d.ready = t + Math.round(stats[d.id][3] / g.speed);
+          d.ready = t + Math.round(stats[d.id][3] / pace(d));
           d.target = target.x;
           d.targetLane = target.lane;
           d.aim = target;
@@ -305,6 +407,24 @@ export function battle(
         }
       }
 
+      if (e.id === 14) {
+        const near = allies.filter((d) => d.hp && distance(d, e) <= slam.reach);
+        if (e.cast) {
+          e.walk = false;
+          if (t < e.cast) continue;
+          for (const d of near) wound(d, slam.damage * mult);
+          if (near.length) heal(e, slam.heal);
+          e.cast = 0;
+          e.flash = g.time;
+        } else if (near.length && t >= e.nextCast) {
+          e.nextCast = t + slam.every;
+          e.cast = t + slam.windup;
+          e.attack = -100;
+          e.walk = false;
+          continue;
+        }
+      }
+
       let target = allies
         .filter(
           (d) =>
@@ -321,10 +441,7 @@ export function battle(
         if (g.time - e.attack === 8) {
           const incoming =
             spec[2] * mult * (e.id === 14 && e.hp < e.max / 2 ? 1.25 : 1);
-          const damage =
-            incoming * (target.guard > t ? (target.id === 6 ? 0 : 0.5) : 1);
-          g.lanes[target.lane].blocked += incoming - damage;
-          hit(target, damage);
+          wound(target, incoming);
         }
       } else e.x -= (spec[5]! * g.speed * (e.slow > t ? 0.7 : 1)) / 30;
       if (e.x <= -5) {

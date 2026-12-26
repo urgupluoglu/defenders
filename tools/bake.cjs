@@ -35,8 +35,8 @@ async function bake() {
     await p.addScriptTag({ content: js });
     await p.waitForFunction(() => window.done);
     if (
-      data.filter(Boolean).length !== 15 ||
-      motion.filter(Boolean).length !== 15
+      data.filter(Boolean).length !== 16 ||
+      motion.filter(Boolean).length !== 16
     )
       throw Error("Missing models");
     require("./pack.cjs")(data, motion);

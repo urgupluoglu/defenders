@@ -66,7 +66,25 @@ export function createAudio() {
       }
     }
   }
+  function cue(name: "hero" | "boss" | "slam" | "break" | "win") {
+    const play: Record<typeof name, () => void> = {
+      hero: () =>
+        [196, 294, 392].forEach((f, i) =>
+          tone(f, 0.5 + i * 0.2, 0.1, "triangle"),
+        ),
+      boss: () =>
+        [73, 78, 110].forEach((f) => tone(f, 1.6, 0.13, "sawtooth", f * 0.8)),
+      slam: () => tone(120, 0.6, 0.2, "triangle", 34),
+      break: () => tone(620, 0.35, 0.12, "square", 180),
+      win: () =>
+        [262, 330, 392, 523].forEach((f, i) =>
+          tone(f, 0.7 + i * 0.35, 0.09, "triangle"),
+        ),
+    };
+    play[name]();
+  }
   return {
+    cue,
     tick: audioTick,
     set(on: boolean) {
       enabled = on;

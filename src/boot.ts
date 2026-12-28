@@ -3,7 +3,7 @@ import { report } from "./reporting";
 import { rival } from "./rival";
 export function controls() {
   return {
-    encounter: document.querySelector<HTMLSelectElement>("#encounter")!,
+    encounter: document.querySelector<HTMLInputElement>("#encounter")!,
     field: document.querySelector<HTMLCanvasElement>("#field")!,
     bar: document.querySelector<HTMLCanvasElement>("#bar")!,
     bossPanel: document.querySelector<HTMLElement>("#bossPanel")!,

@@ -45,7 +45,7 @@ function App() {
         </section>
         <nav>
           <button id="call">Call first wave</button>
-          <button id="soundSwitch">Sound off</button>
+          <button id="soundSwitch">Sound on</button>
           <button id="pause">Pause</button>
         </nav>
         <section id="bossPanel" hidden>
@@ -94,7 +94,7 @@ function App() {
       <div id="shade" hidden>
         <section>
           <small>
-            Defenders · Attila’s Army · <span className="version">v1.7</span>
+            Defenders · Attila’s Army · <span className="version">v1.7.2</span>
           </small>
           <b id="result"></b>
           <p id="summary"></p>
@@ -169,11 +169,40 @@ function useToday() {
   }, []);
   return state;
 }
+type Choice = Encounter | "daily";
+// What makes each battle special, in the order of the menu.
+const choices: { id: Choice; name: string; tag: string; text: string }[] = [
+  {
+    id: "ford",
+    name: names.ford,
+    tag: "River and hills",
+    text: "Enemies wade slowly through the river. Four hills add 25% damage. Attacks switch sides, so be ready to move.",
+  },
+  {
+    id: "convoy",
+    name: names.convoy,
+    tag: "Heavy armor",
+    text: "Armored Orcs march in escorted columns and shrug off arrows. Break them with Clubmen and magic.",
+  },
+  {
+    id: "daily",
+    name: "Daily Battle",
+    tag: "",
+    text: "",
+  },
+  {
+    id: "quick",
+    name: names.quick,
+    tag: "The classic",
+    text: "Six open lanes and a balanced army, from goblins to the Orc Warlord. The best place to start.",
+  },
+];
 function Menu() {
   const [{ battle, problem }, setInvitation] = useState(rival.invitation);
-  const [mode, setMode] = useState<Encounter | "daily">(
-    battle ? (battle.daily ? "daily" : battle.mode) : "quick",
+  const [mode, setMode] = useState<Choice | "">(
+    battle ? (battle.daily ? "daily" : battle.mode) : "",
   );
+  const [level, setLevel] = useState<string>(battle?.level ?? "Normal");
   const { day, hours, played, streak } = useToday();
   const daily = battle?.daily ?? dailyOf(day);
   // Tell the battlefield behind the menu which season to show.
@@ -184,7 +213,7 @@ function Menu() {
     <div id="welcome" hidden>
       <section>
         <small>
-          Defenders · Quick demo · <span className="version">v1.7</span>
+          Defenders · 3D strategy game · <span className="version">v1.7.2</span>
         </small>
         <b>Attila’s Army</b>
         {battle && (
@@ -212,102 +241,111 @@ function Menu() {
             {problem}
           </p>
         )}
-        {!battle && (
-          <button
-            id="dailyCard"
-            aria-pressed={mode === "daily"}
-            onClick={() => setMode("daily")}
-          >
-            <strong>Daily Battle · {dateOf(day)}</strong>
-            <span>
-              {daily.twist.name} on {places[daily.mode]}
-            </span>
-            <em>
-              {played
-                ? `Best ${played.score.toLocaleString("en")}${
-                    played.medal ? " · " + medals[played.medal] : ""
-                  } · Next in ${hours} h`
-                : "Not played yet · " + hours + " h left"}
-              {streak > 0 && ` · 🔥 ${streak} ${streak > 1 ? "days" : "day"}`}
-            </em>
-          </button>
-        )}
-        <label hidden={!!battle}>
-          Battle{" "}
-          <select
-            id="encounter"
-            disabled={!!battle}
-            value={mode}
-            onChange={(e) => setMode(e.target.value as Encounter | "daily")}
-          >
-            <option value="daily">Daily Battle</option>
-            {Object.entries(names).map(([value, name]) => (
-              <option key={value} value={value}>
-                {name}
-              </option>
+        {/* The battlefield behind the menu reads the choice from here. */}
+        <input type="hidden" id="encounter" value={mode} />
+        {battle ? (
+          <p id="briefing">
+            {battle.daily
+              ? battle.daily.twist.name + ". " + battle.daily.twist.text
+              : guides[battle.mode].brief}
+          </p>
+        ) : (
+          <fieldset id="battles">
+            <legend>Choose your battle</legend>
+            {choices.map(({ id, name, tag, text }) => (
+              <label key={id} data-battle={id}>
+                <input
+                  type="radio"
+                  name="battle"
+                  value={id}
+                  checked={mode === id}
+                  onChange={() => setMode(id)}
+                />
+                <img alt="" src={"/battle-" + id + ".jpg"} />
+                <strong>{name}</strong>
+                <em>
+                  {id === "daily" ? dateOf(day) + " · New every day" : tag}
+                </em>
+                <span>
+                  {id === "daily"
+                    ? `${daily.twist.name} on ${places[daily.mode]}. ${daily.twist.text} The same battle for everyone.`
+                    : text}
+                </span>
+                {id === "daily" && (
+                  <small id="dailyStatus">
+                    {played
+                      ? `Best ${played.score.toLocaleString("en")}${
+                          played.medal ? " · " + medals[played.medal] : ""
+                        } · Next in ${hours} h`
+                      : hours + " h left"}
+                    {streak > 0 &&
+                      ` · 🔥 ${streak} ${streak > 1 ? "days" : "day"}`}
+                  </small>
+                )}
+              </label>
             ))}
-          </select>
-        </label>
-        <p id="briefing">
-          {mode === "daily" ? (
-            <>
-              <strong>{daily.twist.name}.</strong> {daily.twist.text} Everyone
-              plays this same battle today. Play as often as you like: your best
-              score counts.
-            </>
-          ) : (
-            guides[mode].brief
-          )}
-        </p>
-        <label>
-          Graphics{" "}
-          <select id="graphics">
-            <option>Auto</option>
-            <option>Quality</option>
-            <option>Performance</option>
-          </select>
-        </label>
-        <label hidden={!!battle || mode === "daily"}>
-          Difficulty{" "}
-          <select
-            id="difficulty"
-            disabled={!!battle}
-            defaultValue={battle?.level ?? "Normal"}
-          >
-            <option>Easy</option>
-            <option>Normal</option>
-            <option>Hard</option>
-          </select>
-        </label>
-        <label>
-          <input id="tutorial" type="checkbox" defaultChecked /> Show opening
-          hints
-        </label>
-        <label>
-          <input type="checkbox" id="less" /> Reduced effects
-        </label>
-        <label>
-          <input id="audioOn" type="checkbox" /> Music and sound
-        </label>
-        <label>
-          <input
-            id="consent"
-            disabled={mode !== "quick"}
-            type="checkbox"
-            autoComplete="off"
-          />{" "}
-          {mode !== "quick"
-            ? "Stats are only collected in Quick Play"
-            : "Share anonymous game stats"}
-        </label>
-        <button id="begin">
-          {battle
-            ? "Beat " + battle.score.toLocaleString("en")
-            : mode === "daily"
-              ? "Play today’s battle"
-              : "Prepare defenses"}
-        </button>
-        <button id="watch">Watch combat preview</button>
+          </fieldset>
+        )}
+        <div id="settings">
+          <label>
+            Graphics{" "}
+            <select id="graphics">
+              <option>Auto</option>
+              <option>Quality</option>
+              <option>Performance</option>
+            </select>
+          </label>
+          <label hidden={!!battle}>
+            Difficulty{" "}
+            <select
+              id="difficulty"
+              disabled={!!battle || mode === "daily"}
+              title={mode === "daily" ? "The same for everyone" : undefined}
+              value={mode === "daily" ? "Normal" : level}
+              onChange={(e) => setLevel(e.target.value)}
+            >
+              <option>Easy</option>
+              <option>Normal</option>
+              <option>Hard</option>
+            </select>
+          </label>
+        </div>
+        <div id="options">
+          <label>
+            <input id="tutorial" type="checkbox" defaultChecked /> Show opening
+            hints
+          </label>
+          <label>
+            <input type="checkbox" id="less" /> Reduced effects
+          </label>
+          <label>
+            <input id="audioOn" type="checkbox" defaultChecked /> Music and
+            sound
+          </label>
+          <label>
+            <input
+              id="consent"
+              disabled={!!mode && mode !== "quick"}
+              type="checkbox"
+              autoComplete="off"
+            />{" "}
+            Share anonymous game stats (only available in Quick Play mode)
+          </label>
+        </div>
+        <div id="actions">
+          <button id="begin" disabled={!mode}>
+            {battle
+              ? "Beat " + battle.score.toLocaleString("en")
+              : !mode
+                ? "Choose a battle"
+                : mode === "daily"
+                  ? "Play today’s battle"
+                  : mode === "quick"
+                    ? "Play a quick battle"
+                    : "Prepare defenses"}
+          </button>
+          <button id="watch">Watch combat preview</button>
+        </div>
         <div style={{ fontSize: 11, textAlign: "center" }}>
           <button className="feedback">Give feedback</button>
           <details id="privacy">

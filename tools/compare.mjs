@@ -49,6 +49,7 @@ try {
   p.on("pageerror", (e) => console.log(e.message));
   await p.goto(server.resolvedUrls.local[0]);
   await p.waitForFunction(() => window.stage !== undefined);
+  await p.click("[data-battle=quick]");
   await p.click("#begin");
   for (const [width, height] of [
     [1024, 768],

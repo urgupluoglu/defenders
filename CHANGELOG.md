@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.7.2
+
+- **Choose your battle** from four cards that show what makes each one special.
+- The **combat preview** now shows Golden Ford, upgrades, moving, the piercing Volley and Attila’s Charge at the real speed of the game.
+- **New looks:** Armored Convoy is a dusty road with wheel tracks and stranded wagons. The Daily Battle has blue flags and swapped roof colors.
+- **Sound** is on from the start. You can turn it off in the menu or during a battle.
+- The results of a finished battle no longer stay open over the combat preview.
+
 ## v1.7 · Daily Battle
 
 - **One battle a day, the same for everyone.** It changes at midnight UTC.

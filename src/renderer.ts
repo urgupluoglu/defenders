@@ -35,7 +35,7 @@ import {
 import type { controls } from "./boot";
 import { roles, stats, sideRange, powers, traits, how } from "./config";
 import { battle } from "./battle";
-import { previewScene, stagePreview } from "./preview";
+import { previewOver, previewScene, stagePreview } from "./preview";
 import { createAudio } from "./audio";
 import type { Difficulty, Unit } from "./types";
 export async function run(
@@ -660,9 +660,45 @@ export async function run(
     }
     return out;
   };
-  const painted = [forest, ground].map((m) => {
+  // The convoy's road is dry and dusty: greens fade to olive and straw.
+  const dusty = (colors: number[]) => {
+    const out = colors.slice();
+    for (let i = 0; i < out.length; i += 4) {
+      const [r, g, b] = out.slice(i, i + 3);
+      if (g <= r || g <= b * 1.05) continue;
+      out[i] = Math.min(1, r * 0.55 + g * 0.55 + 0.03);
+      out[i + 1] = g * 0.93;
+      out[i + 2] = b * 0.85 + 0.05;
+    }
+    return out;
+  };
+  // The Daily Battle swaps the red and blue roofs and flies only blue flags.
+  const swaps = new Map([
+    [0xbb4733, 0x387187],
+    [0xd55932, 0x377683],
+    [0xad3931, 0x377590],
+    [0x9a3a2a, 0x215274],
+    [0x387187, 0xbb4733],
+    [0x377683, 0xd55932],
+    [0x377590, 0xad3931],
+    [0x215274, 0x9a3a2a],
+    [0xc33929, 0x14769c],
+  ]);
+  const swapped = (colors: number[]) => {
+    const out = colors.slice();
+    for (let i = 0; i < out.length; i += 4) {
+      const [r, g, b] = out.slice(i, i + 3).map((v) => Math.round(v * 255));
+      const to = swaps.get((r << 16) | (g << 8) | b);
+      if (to === undefined) continue;
+      out[i] = (to >> 16) / 255;
+      out[i + 1] = ((to >> 8) & 255) / 255;
+      out[i + 2] = (to & 255) / 255;
+    }
+    return out;
+  };
+  const painted = [forest, ground, ...flags].map((m) => {
     const summer = Array.from(m.getVerticesData("color")!);
-    return { m, summer, autumn: autumn(summer) };
+    return { m, summer, autumn: autumn(summer), dusty: dusty(summer) };
   });
   const river = detail("ford", () => {
     solid(1.5, 0.044, 0, 0.99, 0.008, 6.02, 0x3f9fb4);
@@ -712,19 +748,81 @@ export async function run(
     }
   });
   river.setEnabled(false);
-  let season = "";
-  function dress(mode: string) {
-    const next = mode === "ford" ? "autumn" : "summer";
-    if (season === next) return;
-    season = next;
-    river.setEnabled(next === "autumn");
-    for (const p of painted) p.m.setVerticesData("color", p[next]);
+  // Wheel tracks on the lanes, and wagons the convoy left beside them.
+  const road = detail("convoy road", () => {
+    for (let lane = 0; lane < 6; lane++)
+      for (const d of [-0.2, 0.2])
+        for (let i = 0; i < 20; i++) {
+          if ((i * 7 + lane * 5) % 11 < 4) continue;
+          solid(
+            i * 0.5 - 4.75,
+            0.045,
+            lane - 2.5 + d + 0.025 * Math.sin(i * 1.3 + lane),
+            0.5,
+            0.004,
+            0.055,
+            i % 3 ? 0xb39c58 : 0xa68c50,
+          );
+        }
+    const wagon = (x: number, z: number, cover: number) => {
+      solid(x, 0.2, z, 0.95, 0.1, 0.5, 0x7a4a2c);
+      for (const d of [-1, 1]) {
+        solid(x, 0.3, z + d * 0.23, 0.95, 0.14, 0.05, 0x9a6238);
+        for (const e of [-0.3, 0.3])
+          for (let j = 0; j < 4; j++)
+            solid(
+              x + e + (j - 1.5) * 0.08,
+              j % 3 ? 0 : 0.07,
+              z + d * 0.3,
+              0.08,
+              j % 3 ? 0.32 : 0.18,
+              0.05,
+              0x4b2f21,
+            );
+      }
+      solid(x, 0.42, z, 0.8, 0.34, 0.48, cover, 4, 0.72);
+      solid(x - 0.68, 0.2, z, 0.5, 0.05, 0.05, 0x7a4a2c);
+    };
+    const crate = (x: number, z: number, y = 0) => {
+      solid(x, y - 0.05, z, 0.3, 0.28, 0.3, 0xb07a45);
+      solid(x, y + 0.2, z, 0.32, 0.05, 0.32, 0x754526);
+    };
+    const barrel = (x: number, z: number) => {
+      solid(x, -0.05, z, 0.27, 0.34, 0.27, 0x8a5430, 8);
+      solid(x, 0.08, z, 0.3, 0.05, 0.3, 0x3f474c, 8);
+    };
+    wagon(-1.6, -3.85, 0xe8d8b0);
+    wagon(2.6, -3.85, 0xc9b58a);
+    wagon(1.2, 3.85, 0xe8d8b0);
+    crate(-0.6, -3.75);
+    crate(-0.28, -3.85);
+    crate(-0.45, -3.8, 0.25);
+    barrel(3.55, -3.75);
+    barrel(3.85, -3.9);
+    crate(2.2, 3.75);
+    barrel(2.55, 3.8);
+    barrel(5.75, -1.5);
+    crate(5.75, 1.5);
+  });
+  road.setEnabled(false);
+  let look = "";
+  function dress(mode: string, daily = false) {
+    const next =
+      mode === "ford" ? "autumn" : mode === "convoy" ? "dusty" : "summer";
+    if (look === next + daily) return;
+    look = next + daily;
+    river.setEnabled(mode === "ford");
+    road.setEnabled(mode === "convoy");
+    for (const p of painted)
+      p.m.setVerticesData("color", daily ? swapped(p[next]) : p[next]);
   }
   dress("quick");
   const special = () => rival.invitation.battle?.daily ?? dailyOf(today());
-  ui.encounter.addEventListener("change", () =>
-    dress(ui.encounter.value === "daily" ? special().mode : ui.encounter.value),
-  );
+  const dressMenu = () => {
+    const daily = ui.encounter.value === "daily";
+    dress(daily ? special().mode : ui.encounter.value, daily);
+  };
+  ui.encounter.addEventListener("change", dressMenu);
   let focus = new V(-1.08, 0, 0),
     angle = -0.646,
     elev = 0.524,
@@ -1371,12 +1469,17 @@ gl_FragColor=vec4(c,1.);
   });
   let counts = false,
     streak = 0;
-  function startBattle() {
+  // Ends everything still playing from the battle before.
+  function quiet() {
     clearMoments();
     starLeft = 0;
     lastVolley = -Infinity;
-    intelShown = "";
     celebrate = 0;
+    moving = false;
+  }
+  function startBattle() {
+    quiet();
+    intelShown = "";
     hover = -1;
     const daily = ui.encounter.value === "daily" ? special() : undefined;
     game = battle(
@@ -1389,7 +1492,7 @@ gl_FragColor=vec4(c,1.);
     streak = 0;
     counts = daily?.day === today();
     moving = false;
-    dress(game.mode);
+    dress(game.mode, !!daily);
     upcoming.clear();
     for (const [second, , id] of game.schedule)
       if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
@@ -1845,6 +1948,7 @@ gl_FragColor=vec4(c,1.);
     }
     if (
       game.end &&
+      !startMenu &&
       shade.hidden &&
       (game.end !== "Village defended" || celebrate > 3.2)
     )
@@ -1861,14 +1965,18 @@ gl_FragColor=vec4(c,1.);
       watch.textContent = "Retry combat preview";
       return;
     } finally {
-      watch.disabled = begin.disabled = false;
+      watch.disabled = false;
+      begin.disabled = !ui.encounter.value;
     }
     audioStart();
+    quiet();
     preview = true;
+    shade.hidden = true;
     welcome.hidden = true;
     document.body.classList.add("watching");
     game = previewScene();
-    selected = -1;
+    dress(game.mode);
+    selected = choice = -1;
     marker.setEnabled(false);
     zoom = 1.68;
     focus.set(0.3, 0.4, 0.18);
@@ -1876,6 +1984,8 @@ gl_FragColor=vec4(c,1.);
   };
   exitPreview.onclick = () => {
     preview = false;
+    quiet();
+    dressMenu();
     game = battle();
     game.paused = true;
     document.body.classList.remove("watching");
@@ -1992,8 +2102,8 @@ gl_FragColor=vec4(c,1.);
     const elapsed = Math.min(0.5, engine.getDeltaTime() / 1000);
     if (stageMoments(elapsed)) accum = 0;
     else {
-      const slow = starLeft > 0 && !preview && !game.end;
-      accum += elapsed * (preview ? 30 : Hz) * (slow ? 0.36 : 1);
+      const slow = starLeft > 0 && !game.end;
+      accum += elapsed * Hz * (slow ? 0.36 : 1);
       if (slow && !game.paused) starLeft -= elapsed;
     }
     if (!preview && !startMenu && !game.paused && !ready()) {
@@ -2004,8 +2114,12 @@ gl_FragColor=vec4(c,1.);
     }
     while (accum >= 1) {
       if (preview) {
-        if (game.time >= 660) game = previewScene();
-        stagePreview(game);
+        if (previewOver(game)) game = previewScene();
+        const cue = stagePreview(game);
+        if (cue) {
+          caption(cue.title, cue.detail, 2);
+          if (cue.star) spotlight(cue.star);
+        }
       }
       const ended = game.end;
       game.tick();

@@ -217,7 +217,7 @@ test("v1.7 menu spacing, readable Skip and real feedback submission", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator("#welcome .version")).toHaveText("v1.7");
+  await expect(page.locator("#welcome .version")).toHaveText("v1.7.2");
   await expect(page.locator("#welcome .version")).toHaveCSS(
     "text-transform",
     "none",

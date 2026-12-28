@@ -1,4 +1,4 @@
-# Attila’s Army · v1.7
+# Attila’s Army · v1.7.2
 
 [Play Attila’s Army](https://defenders-attilas-army.pages.dev/)
 

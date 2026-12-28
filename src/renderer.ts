@@ -14,7 +14,9 @@ import { paintBattle } from "./effects";
 import * as B from "./engine";
 import { templates, loadAll, loadModel } from "./models";
 import { waveIntel, names, saveBest } from "./encounters";
-import { mountReport } from "./reportView";
+import { mountReport, verdict } from "./reportView";
+import { beats, challengeURL } from "./challenge";
+import { rival } from "./rival";
 import type { controls } from "./boot";
 import { roles, stats, sideRange, powers, traits, how } from "./config";
 import { battle } from "./battle";
@@ -1257,6 +1259,16 @@ gl_FragColor=vec4(c,1.);
     select(-1);
     modal();
     reset.click();
+    const friend = rival.invitation.battle;
+    if (friend)
+      caption(
+        "Beat " + friend.score.toLocaleString("en"),
+        friend.end + " · " + (6 - friend.spent.size) + " gates left",
+        2.4,
+      );
+    document.querySelector("#brand small")!.textContent = friend
+      ? "Beat " + friend.score.toLocaleString("en")
+      : "Defenders";
   }
   begin.onclick = () => {
     audioStart();
@@ -1365,7 +1377,13 @@ gl_FragColor=vec4(c,1.);
     shade.hidden = !(game.paused || game.end);
     resume.hidden = !!game.end;
     result.textContent = game.end || "Paused";
-    if (!shade.hidden) showReport(game);
+    const friend = rival.invitation.battle;
+    if (game.end && friend) result.textContent = verdict(game, friend);
+    if (!shade.hidden) showReport(game, friend);
+    ui.share.hidden = !game.end;
+    ui.share.textContent = friend ? "Challenge back" : "Challenge a friend";
+    ui.shareStatus.textContent = "";
+    ui.shareText.hidden = true;
     summary.textContent =
       names[game.mode] +
       " · " +
@@ -1385,6 +1403,31 @@ gl_FragColor=vec4(c,1.);
     }
     retry.textContent = game.end ? "Play again" : "Restart";
   }
+  ui.share.onclick = async () => {
+    const score = game.score.toLocaleString("en"),
+      friend = rival.invitation.battle;
+    const message =
+      (friend && beats(game, friend) > 0
+        ? "I beat your score with " + score + " points"
+        : "I scored " + score + " points") +
+      " in Attila’s Army (" +
+      names[game.mode] +
+      ", " +
+      game.level +
+      "). Can you beat me? " +
+      challengeURL(game);
+    try {
+      await navigator.clipboard.writeText(message);
+      ui.shareStatus.textContent =
+        "Challenge copied. Paste it into a message to your friend.";
+    } catch {
+      ui.shareText.value = message;
+      ui.shareText.hidden = false;
+      ui.shareText.select();
+      ui.shareStatus.textContent =
+        "Copy this message and send it to your friend.";
+    }
+  };
   pause.onclick = () => {
     if (!game.end) {
       game.paused = true;

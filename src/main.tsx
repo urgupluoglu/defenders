@@ -4,6 +4,8 @@ import { createRoot } from "react-dom/client";
 import { useEffect } from "react";
 import { COMBAT_PACE, roles, stats } from "./config";
 import { boot } from "./boot";
+import { rival } from "./rival";
+import { Outcome } from "./reportView";
 import "./style.css";
 function App() {
   useEffect(() => {
@@ -86,14 +88,24 @@ function App() {
       <div id="shade" hidden>
         <section>
           <small>
-            Defenders · Attila’s Army · <span className="version">v1.4</span>
+            Defenders · Attila’s Army · <span className="version">v1.5</span>
           </small>
           <b id="result"></b>
           <p id="summary"></p>
           <div id="lane-report" />
+          <button id="share" hidden>
+            Challenge a friend
+          </button>
           <button id="resume">Resume</button>
           <button className="feedback">Feedback</button>
           <button id="retry">Restart</button>
+          <p id="shareStatus" role="status" />
+          <textarea
+            id="shareText"
+            aria-label="Challenge message"
+            readOnly
+            hidden
+          />
         </section>
       </div>
       <div id="load">Preparing the village…</div>
@@ -113,6 +125,12 @@ function App() {
       <main id="portable" hidden>
         <h1>Attila’s Army</h1>
         <img loading="lazy" src="preview.jpg" alt="Attila’s Army in battle" />
+        {rival.invitation.battle && (
+          <div id="portableChallenge">
+            <strong>A friend challenged you</strong>
+            <Outcome game={rival.invitation.battle} />
+          </div>
+        )}
         <p id="deviceMessage">Play on a desktop or landscape tablet.</p>
         <button id="copyLink">Copy game link</button>
         <p id="copyStatus"></p>
@@ -124,18 +142,40 @@ function App() {
 createRoot(document.getElementById("root")!).render(<App />);
 
 function Menu() {
-  const [mode, setMode] = useState("quick");
+  const [{ battle, problem }, setInvitation] = useState(rival.invitation);
+  const [mode, setMode] = useState<string>(battle?.mode ?? "quick");
   return (
     <div id="welcome" hidden>
       <section>
         <small>
-          Defenders · Quick demo · <span className="version">v1.4</span>
+          Defenders · Quick demo · <span className="version">v1.5</span>
         </small>
         <b>Attila’s Army</b>
-        <label>
+        {battle && (
+          <div id="invitation">
+            <strong>A friend challenged you</strong>
+            <Outcome game={battle} />
+            <button
+              id="decline"
+              onClick={() => {
+                rival.decline();
+                setInvitation({});
+              }}
+            >
+              Play without the challenge
+            </button>
+          </div>
+        )}
+        {problem && (
+          <p id="invitation" role="status">
+            {problem}
+          </p>
+        )}
+        <label hidden={!!battle}>
           Battle{" "}
           <select
             id="encounter"
+            disabled={!!battle}
             value={mode}
             onChange={(e) => setMode(e.target.value)}
           >
@@ -156,9 +196,13 @@ function Menu() {
             <option>Performance</option>
           </select>
         </label>
-        <label>
+        <label hidden={!!battle}>
           Difficulty{" "}
-          <select id="difficulty" defaultValue="Normal">
+          <select
+            id="difficulty"
+            disabled={!!battle}
+            defaultValue={battle?.level ?? "Normal"}
+          >
             <option>Easy</option>
             <option>Normal</option>
             <option>Hard</option>
@@ -182,10 +226,14 @@ function Menu() {
             autoComplete="off"
           />{" "}
           {mode === "convoy"
-            ? "Challenge stats stay on this device"
+            ? "Convoy stats stay on this device"
             : "Share anonymous game stats"}
         </label>
-        <button id="begin">Prepare defenses</button>
+        <button id="begin">
+          {battle
+            ? "Beat " + battle.score.toLocaleString("en")
+            : "Prepare defenses"}
+        </button>
         <button id="watch">Watch combat preview</button>
         <div style={{ fontSize: 11, textAlign: "center" }}>
           <button className="feedback">Give feedback</button>
@@ -195,7 +243,8 @@ function Menu() {
             reached and classes used for balancing. Feedback is separate.
             Neither includes a player ID. Cloudflare hosts this site and
             processes requests including IP addresses for delivery and abuse
-            controls. Reports expire after 30 days.{" "}
+            controls. Reports expire after 30 days. A challenge link contains
+            the moves and settings of that battle and nothing about you.{" "}
             <a
               href="https://github.com/urgupluoglu/defenders"
               target="_blank"

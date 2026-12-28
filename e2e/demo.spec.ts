@@ -203,11 +203,11 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
   await expect(page.locator("#threat")).toContainText("2, 4, 6");
   expect(requests).toEqual([]);
 });
-test("v1.4 menu spacing, readable Skip and real feedback submission", async ({
+test("v1.5 menu spacing, readable Skip and real feedback submission", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator("#welcome .version")).toHaveText("v1.4");
+  await expect(page.locator("#welcome .version")).toHaveText("v1.5");
   await expect(page.locator("#welcome .version")).toHaveCSS(
     "text-transform",
     "none",

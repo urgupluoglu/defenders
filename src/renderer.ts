@@ -1,4 +1,5 @@
 import {
+  might,
   TICKS_PER_SECOND as Hz,
   hero,
   isEnemy,
@@ -13,7 +14,9 @@ import { paintBattle } from "./effects";
 
 import * as B from "./engine";
 import { templates, loadAll, loadModel } from "./models";
-import { waveIntel, names, saveBest } from "./encounters";
+import { guides, terrain, waveIntel, names, saveBest } from "./encounters";
+import { upgrade as growth, upgradeCost } from "./config";
+import type { Encounter } from "./encounters";
 import { mountReport, verdict } from "./reportView";
 import { beats, challengeURL } from "./challenge";
 import { rival } from "./rival";
@@ -626,7 +629,87 @@ export async function run(
         );
       tiles.push(new V(x, 0.05, z));
     }
-  mesh("Attila’s Army", P, C, I, N);
+  const ground = mesh("Attila’s Army", P, C, I, N);
+  // Autumn turns greens to gold and rust. Everything else keeps its color.
+  const autumn = (colors: number[]) => {
+    const out = colors.slice();
+    for (let i = 0; i < out.length; i += 4) {
+      const [r, g, b] = out.slice(i, i + 3);
+      if (g <= r || g <= b * 1.05) continue;
+      if (g > 0.65)
+        [out[i], out[i + 1], out[i + 2]] = [g * 1.04, g * 0.87, b * 0.8];
+      else
+        [out[i], out[i + 1], out[i + 2]] = [
+          Math.min(1, g * 1.35 + 0.12),
+          // Bluish pines turn crimson, the others orange.
+          b > g * 0.7 ? g * 0.52 : g * 0.78 + r * 0.2,
+          b * 0.35,
+        ];
+    }
+    return out;
+  };
+  const painted = [forest, ground].map((m) => {
+    const summer = Array.from(m.getVerticesData("color")!);
+    return { m, summer, autumn: autumn(summer) };
+  });
+  const river = detail("ford", () => {
+    solid(1.5, 0.044, 0, 0.99, 0.008, 6.02, 0x3f9fb4);
+    for (let i = 0; i < 34; i++)
+      solid(
+        1.1 + rand() * 0.8,
+        0.052,
+        rand() * 5.8 - 2.9,
+        0.03,
+        0.004,
+        0.16 + rand() * 0.22,
+        i % 3 ? 0x7fd0d6 : 0xd3f5ea,
+      );
+    for (let i = 0; i < 46; i++)
+      solid(
+        (i % 2 ? 1.02 : 1.98) + rand() * 0.08 - 0.04,
+        0.03,
+        (i >> 1) * 0.262 - 2.9,
+        0.1 + rand() * 0.07,
+        0.05 + rand() * 0.04,
+        0.13 + rand() * 0.08,
+        [0xb9ad96, 0x9c917e, 0xd1c5aa][i % 3],
+        6,
+        0.7,
+      );
+    for (const k of terrain.ford.hills) {
+      const { x, z } = tiles[k];
+      solid(x, 0.03, z, 0.96, 0.06, 0.94, 0x8d8069, 4, 0.95);
+      solid(x, 0.09, z, 0.87, 0.018, 0.85, 0xe6d3a3, 4, 0.98);
+      for (const [dx, dz] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ])
+        solid(
+          x + dx * 0.41,
+          0.09,
+          z + dz * 0.4,
+          0.12,
+          0.1,
+          0.12,
+          0xf3b84c,
+          5,
+          0.6,
+        );
+    }
+  });
+  river.setEnabled(false);
+  let season = "";
+  function dress(mode: string) {
+    const next = mode === "ford" ? "autumn" : "summer";
+    if (season === next) return;
+    season = next;
+    river.setEnabled(next === "autumn");
+    for (const p of painted) p.m.setVerticesData("color", p[next]);
+  }
+  dress("quick");
+  ui.encounter.addEventListener("change", () => dress(ui.encounter.value));
   let focus = new V(-1.08, 0, 0),
     angle = -0.646,
     elev = 0.524,
@@ -676,7 +759,18 @@ export async function run(
     return i >= 0 && i < 10 && j >= 0 && j < 6 ? 10 * j + i : -1;
   }
   function title(k: number) {
-    return "Lane " + (1 + Math.floor(k / 10)) + " · Cell " + ((k % 10) + 1);
+    const { water, hills } = terrain[game.mode];
+    return (
+      "Lane " +
+      (1 + Math.floor(k / 10)) +
+      " · Cell " +
+      ((k % 10) + 1) +
+      (hills.includes(k)
+        ? " · Hill +25% damage"
+        : water.includes(k)
+          ? " · River slows enemies"
+          : "")
+    );
   }
   let hover = -1;
   let classes = 0,
@@ -698,6 +792,9 @@ export async function run(
   let game = battle(),
     choice = -1,
     confirming = false,
+    moving = false,
+    // Whether the chosen portrait has placed someone already.
+    placed = false,
     visuals = new Map<Unit, ReturnType<typeof createBody>>(),
     ctx = bar.getContext("2d")!;
   let preview = false,
@@ -878,7 +975,7 @@ gl_FragColor=vec4(c,1.);
   // The simulation moves units at once. Draw Attila running and enemies sliding.
   function glide(u: Unit, v: ReturnType<typeof createBody>) {
     const dt = game.paused ? 0 : Math.min(0.1, engine.getDeltaTime() / 1000);
-    if (u.id === UnitId.Attila) {
+    if (!isEnemy(u.id)) {
       const dx = u.x - v.x,
         dz = u.lane - v.lane,
         far = Math.hypot(dx, dz),
@@ -919,8 +1016,9 @@ gl_FragColor=vec4(c,1.);
       first = 116;
       phase = (celebrate * 26) % 27;
     } else if (running !== undefined || lunge < 1) {
-      first = 165;
-      phase = ((performance.now() / 700) % 1) * 23;
+      // Only Attila has a run. The others hurry with their walk.
+      first = u.id === UnitId.Attila ? 165 : 80;
+      phase = ((performance.now() / (first === 80 ? 480 : 700)) % 1) * 23;
     } else if (u.stop > game.time) {
       first = 104;
       phase = 4;
@@ -977,7 +1075,11 @@ gl_FragColor=vec4(c,1.);
         : 0;
     body.position.set(
       v.x + dir * thrust,
-      0.057 + 3.4 * fall * fall,
+      0.057 +
+        3.4 * fall * fall +
+        (terrain[game.mode].hills.includes(u.k) && running === undefined
+          ? 0.05
+          : 0),
       v.lane - 2.5,
     );
     const rest = isEnemy(u.id) ? -1.31 : 0.81;
@@ -992,6 +1094,7 @@ gl_FragColor=vec4(c,1.);
     body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * blend;
     body.scaling.setAll(
       (u.id === UnitId.Attila ? 0.49 : 0.448) *
+        (1 + 0.07 * (u.rank ?? 0)) *
         (age < 10
           ? 0.8 + 0.2 * Math.min(1, age / 6) + 0.07 * Math.sin(age * 0.314)
           : 1),
@@ -1012,6 +1115,15 @@ gl_FragColor=vec4(c,1.);
     if (preview) return;
     if (game.paused || game.end) return;
     confirming = false;
+    if (moving && k >= 0 && !unitAt(k)) {
+      const u = unitAt(selected);
+      if (!game.move(u, k)) {
+        update(msg, "He can’t go there.");
+        return;
+      }
+      sound.cue("order");
+    }
+    moving = false;
     selected = k;
     let d = unitAt(k);
     if (d) {
@@ -1047,8 +1159,10 @@ gl_FragColor=vec4(c,1.);
         return;
       }
       classes |= 1 << choice;
-      choice = -1;
       hover = -1;
+      // Stay ready to place more of the same while the gold lasts.
+      if (game.gold < stats[choice][1]) choice = -1;
+      else placed = true;
     }
     sync();
   }
@@ -1211,6 +1325,7 @@ gl_FragColor=vec4(c,1.);
     if (game.paused || game.end) return;
     hover = -1;
     confirming = false;
+    moving = false;
     selected = game.hero.unit?.k ?? -1;
     choice = choice === UnitId.Attila || heroWait() ? -1 : UnitId.Attila;
     sync();
@@ -1225,29 +1340,39 @@ gl_FragColor=vec4(c,1.);
   const buttons = Array.from(cards.querySelectorAll("button"));
   buttons.forEach((b, id) => {
     b.title = traits[id] + " · " + how[id];
-    b.onclick = () => {
+    b.onclick = (e) => {
       if (game.paused || game.end) return;
+      // A hasty double click must not put the portrait back.
+      if (e.detail > 1 && choice === id) return;
       hover = -1;
+      moving = false;
       selected = -1;
-      choice = choice === id ? -1 : id;
+      // Choosing it again for the next unit is a habit, not a wish to stop.
+      choice = choice === id && !placed ? -1 : id;
+      placed = false;
       confirming = false;
       sync();
     };
   });
   function startBattle() {
     clearMoments();
+    starLeft = 0;
+    lastVolley = -Infinity;
     intelShown = "";
     celebrate = 0;
     hover = -1;
     game = battle(
       difficulty.value as Difficulty,
-      ui.encounter.value === "convoy" ? "convoy" : "quick",
+      ui.encounter.value as Encounter,
+      rival.invitation.battle?.rules,
     );
+    moving = false;
+    dress(game.mode);
     upcoming.clear();
     for (const [second, , id] of game.schedule)
       if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
     document.querySelector("#brand b")!.textContent =
-      game.mode === "quick" ? "Attila’s Army" : "Armored Convoy";
+      game.mode === "quick" ? "Attila’s Army" : names[game.mode];
     active = true;
     classes = 0;
     startMenu = false;
@@ -1274,8 +1399,27 @@ gl_FragColor=vec4(c,1.);
     audioStart();
     startBattle();
   };
+  // Volley and Charge play in slow motion. Only the display slows down: the
+  // battle takes the same steps, so scores and recordings are unaffected.
+  let star: Unit | undefined,
+    starLeft = 0,
+    starTime = 1,
+    lastVolley = -Infinity;
+  function spotlight(u: Unit) {
+    const chief = u.id === UnitId.Attila;
+    if (!chief && u.id !== UnitId.Archer) return;
+    sound.cue(chief ? "charge" : "volley");
+    if (calm.matches || less.checked) return;
+    // Several Archers in a row should not keep the battle crawling.
+    if (!chief && performance.now() - lastVolley < 6000) return;
+    if (!chief) lastVolley = performance.now();
+    star = u;
+    starLeft = starTime = chief ? 1.3 : 1.1;
+  }
   ability.onclick = () => {
-    if (game.activate(unitAt(selected))) {
+    const u = unitAt(selected);
+    if (u && game.activate(u)) {
+      spotlight(u);
       used = true;
       errorUntil = 0;
     } else errorUntil = game.time + 45;
@@ -1293,12 +1437,19 @@ gl_FragColor=vec4(c,1.);
     }
     buttons.forEach((b, i) => b.classList.toggle("active", i === choice));
     chief.classList.toggle("active", choice === UnitId.Attila);
-    ability.hidden = sell.hidden = !d;
+    const chosen = d?.id === UnitId.Attila;
+    ability.hidden = !d;
+    sell.hidden = !d || chosen;
+    ui.upgrade.hidden = !d || chosen || !game.tactics;
+    ui.move.hidden = !d || (!chosen && !game.tactics);
+    ui.move.classList.toggle("active", moving || choice === UnitId.Attila);
     if (d) {
       update(
         label,
         roles[d.id] +
-          " · " +
+          " " +
+          "★".repeat(d.rank ?? 0) +
+          " · ".slice(d.rank ? 0 : 1) +
           Math.ceil(d.hp) +
           " HP · Range " +
           stats[d.id][4] +
@@ -1311,7 +1462,9 @@ gl_FragColor=vec4(c,1.);
         msg,
         game.time < errorUntil
           ? "No valid target in range"
-          : how[d.id] +
+          : (d.id === UnitId.Archer && !game.tactics
+              ? "Fire " + might.volley + " rapid shots"
+              : how[d.id]) +
               ([4, 5].includes(d.id)
                 ? " · Blue 75% damage"
                 : d.id === 7
@@ -1323,14 +1476,35 @@ gl_FragColor=vec4(c,1.);
         if (choice === d.id) update(msg, "Tap a free cell to send him there.");
         else if (game.time >= errorUntil)
           update(msg, "Aura +15% attack speed · Charge hits 3 cells ahead");
-        sell.disabled = pause > 0;
-        update(sell, pause ? "Move · " + pause + "s" : "Move");
+        ui.move.disabled = pause > 0;
+        update(ui.move, pause ? "Move · " + pause + "s" : "Move");
         return;
       }
-      sell.disabled = false;
+      const running = (d.travel ?? 0) > game.time,
+        rank = d.rank ?? 0,
+        price = upgradeCost(d.id),
+        rest =
+          game.prep || game.bossBreak
+            ? 0
+            : Math.max(0, Math.ceil(((d.moved ?? 0) - game.time) / Hz));
+      if (moving) update(msg, "Tap a free cell to send him there.");
+      else if (placed && choice === d.id)
+        update(msg, "Tap another cell to place one more.");
+      else if (rank < growth.ranks && ui.upgrade.matches(":hover"))
+        update(msg, "Upgrade: +50% health, damage and healing.");
+      ui.upgrade.disabled =
+        rank >= growth.ranks || game.gold < price || running;
+      update(
+        ui.upgrade,
+        rank >= growth.ranks ? "Max rank" : "Upgrade " + price,
+      );
+      ui.upgrade.title = "+50% health, damage and healing";
+      ui.move.disabled = rest > 0 || running;
+      update(ui.move, rest ? "Move · " + rest + "s" : "Move");
       update(
         sell,
-        (confirming ? "Confirm +" : "Remove +") + stats[d.id][1] / 2,
+        (confirming ? "Confirm +" : "Remove +") +
+          Math.floor((stats[d.id][1] + rank * price) / 2),
       );
     } else {
       update(
@@ -1338,9 +1512,7 @@ gl_FragColor=vec4(c,1.);
         choice >= 0
           ? roles[choice] + " · Range " + stats[choice][4]
           : game.prep
-            ? game.mode === "convoy"
-              ? "Protect lanes 1, 3 and 5"
-              : "Protect lanes 2, 4 and 6"
+            ? "Protect lanes " + guides[game.mode].lanes
             : "Hold the village",
       );
       update(
@@ -1360,7 +1532,6 @@ gl_FragColor=vec4(c,1.);
   };
   sell.onclick = () => {
     if (game.paused || game.end) return;
-    if (unitAt(selected)?.id === UnitId.Attila) return chooseHero();
     if (confirming) {
       game.sell(unitAt(selected)!);
       select(-1);
@@ -1368,6 +1539,20 @@ gl_FragColor=vec4(c,1.);
       confirming = true;
       sync();
     }
+  };
+  ui.move.onclick = () => {
+    if (game.paused || game.end) return;
+    if (unitAt(selected)?.id === UnitId.Attila) return chooseHero();
+    confirming = false;
+    hover = -1;
+    choice = -1;
+    placed = false;
+    moving = !moving;
+    sync();
+  };
+  ui.upgrade.onclick = () => {
+    if (game.upgrade(unitAt(selected))) sound.cue("order");
+    sync();
   };
   call.onclick = () => {
     game.call();
@@ -1457,12 +1642,20 @@ gl_FragColor=vec4(c,1.);
     document.hidden ? suspendGame() : restoreAudio();
   onkeydown = (e) => {
     if (preview && e.key === "Escape") exitPreview.click();
+    else if (e.key === "Escape" && armed()) putBack();
     else if (!startMenu && e.key === "Escape")
       (game.paused ? resume : pause).click();
   };
+  const armed = () => choice >= 0 || moving;
+  function putBack() {
+    choice = -1;
+    moving = false;
+    placed = false;
+    sync();
+  }
   function touchPick(x: number, y: number) {
     let k = pick(x, y);
-    if (choice < 0 && k >= 0)
+    if (choice < 0 && !moving && k >= 0)
       for (let u of game.units)
         if (u.hp && !isEnemy(u.id)) {
           const { x: ux, lane } = shown(u);
@@ -1556,15 +1749,15 @@ gl_FragColor=vec4(c,1.);
         ? choice >= 0
           ? "Tap a highlighted lane to deploy."
           : allies.length < 3
-            ? game.mode === "convoy"
-              ? "Try Clubmen in lanes 1, 3 and 5."
-              : "Try Archers in lanes 2 and 4, then a Swordsman in lane 6."
+            ? guides[game.mode].hint
             : !game.hero.unit
               ? "Place Attila for free. Defenders beside him attack faster."
               : "Call the first wave or wait for the countdown."
         : allies.some((u) => u.cd <= game.time)
           ? "Select a ✦ defender and tap its ability when a target is in range."
-          : "Abilities charge for about 8 seconds during combat.",
+          : game.tactics && game.gold >= 150 && allies.length > 2
+            ? "Spare gold? Select a defender to upgrade or move him."
+            : "Abilities charge for about 8 seconds during combat.",
     );
     if (selected >= 0 && !sell.hidden) {
       if (unitAt(selected)) sync();
@@ -1587,9 +1780,7 @@ gl_FragColor=vec4(c,1.);
       update(
         threat,
         game.prep
-          ? game.mode === "convoy"
-            ? "Armor · Lanes 1, 3, 5"
-            : "8 goblins · Lanes 2, 4, 6"
+          ? guides[game.mode].opening
           : boss
             ? "Lane 4 · Resists arrows · Use magic"
             : game.stage === 4
@@ -1600,15 +1791,7 @@ gl_FragColor=vec4(c,1.);
                   " / " +
                   game.schedule.length +
                   " cleared · " +
-                  (game.mode === "convoy"
-                    ? ["Vanguard", "Convoy", "Flankers", "Shamans", "Trolls"]
-                    : [
-                        "Goblins",
-                        "Orc reinforcements",
-                        "Enemy archers",
-                        "Troll shamans",
-                        "Trolls",
-                      ])[game.stage],
+                  guides[game.mode].waves[game.stage],
       );
     }
     if (
@@ -1677,6 +1860,8 @@ gl_FragColor=vec4(c,1.);
         s * (-dx * Math.sin(angle) + (dy * Math.cos(angle)) / Math.sin(elev));
       fit();
     },
+    armed,
+    putBack,
   );
   function magnify(t: number) {
     zoom = Math.max(0.85, Math.min(3, zoom * t));
@@ -1712,6 +1897,7 @@ gl_FragColor=vec4(c,1.);
   window.onresize(new UIEvent("resize"));
   sync();
   let accum = 0;
+  const opened = performance.now();
   // Load each enemy 20 seconds before its first appearance. Never simulate an invisible enemy.
   const upcoming = new Map<number, number>();
   let retryAt = 0;
@@ -1756,7 +1942,11 @@ gl_FragColor=vec4(c,1.);
     if (!game.paused && !game.end) graphics.sample(engine.getDeltaTime());
     const elapsed = Math.min(0.5, engine.getDeltaTime() / 1000);
     if (stageMoments(elapsed)) accum = 0;
-    else accum += elapsed * (preview ? 30 : Hz);
+    else {
+      const slow = starLeft > 0 && !preview && !game.end;
+      accum += elapsed * (preview ? 30 : Hz) * (slow ? 0.36 : 1);
+      if (slow && !game.paused) starLeft -= elapsed;
+    }
     if (!preview && !startMenu && !game.paused && !ready()) {
       accum = 0;
       load.hidden = false;
@@ -1809,7 +1999,7 @@ gl_FragColor=vec4(c,1.);
     );
     scene.render();
     paintBattle(ctx, project, tiles, game, {
-      choice,
+      choice: moving ? (unitAt(selected)?.id ?? -1) : choice,
       selected,
       hover,
       zoom,
@@ -1820,9 +2010,17 @@ gl_FragColor=vec4(c,1.);
       at: shown,
       landed: landedAt > 0 ? (performance.now() - landedAt) / 1000 - 0.26 : -1,
       won: celebrate,
+      star: starLeft > 0 && !game.end ? star : undefined,
+      focus: Math.min(1, (starTime - starLeft) / 0.12, starLeft / 0.3),
     });
     hud();
-    if (!load.hidden) {
+    if (!load.hidden && !ground.isReady(true)) {
+      if (performance.now() - opened > 12000)
+        update(
+          load,
+          "The battlefield could not be drawn. Please reload the page.",
+        );
+    } else if (!load.hidden) {
       load.hidden = true;
       if (startMenu && !preview) welcome.hidden = false;
     }

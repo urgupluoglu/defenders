@@ -1,4 +1,4 @@
-import { RULES } from "./config";
+import { PLAYABLE } from "./config";
 import { replay, recordingOf, type Recording } from "./replay";
 import type { Action, Battle, Difficulty } from "./types";
 
@@ -8,8 +8,17 @@ const FORMAT = 1;
 const MAX_LENGTH = 16000;
 const MAX_STEPS = 36 * 60 * 30;
 const levels: Difficulty[] = ["Easy", "Normal", "Hard"];
-const modes = ["quick", "convoy"] as const;
-const names = ["deploy", "lead", "sell", "activate", "undo", "call"] as const;
+const modes = ["quick", "convoy", "ford"] as const;
+const names = [
+  "deploy",
+  "lead",
+  "sell",
+  "activate",
+  "undo",
+  "call",
+  "upgrade",
+  "move",
+] as const;
 const cells = 60;
 
 export function encode(r: Recording) {
@@ -28,6 +37,7 @@ export function encode(r: Recording) {
     bytes.push(names.indexOf(name) + (name === "deploy" ? a! << 3 : 0));
     if (name === "deploy") bytes.push(b!);
     else if (name !== "undo" && name !== "call") bytes.push(a!);
+    if (name === "move") bytes.push(b!);
   }
   return btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, "-")
@@ -56,7 +66,7 @@ export function decode(text: string): Recording {
   };
   if (byte() !== FORMAT) throw Error("Unknown link format");
   const rules = [byte(), byte(), byte()].join(".");
-  const setting = byte(6),
+  const setting = byte(9),
     steps = number();
   if (steps > MAX_STEPS) throw Error("Battle is too long");
   const actions: Action[] = [];
@@ -68,6 +78,8 @@ export function decode(text: string): Recording {
     if (!name || (code > 7 && name !== "deploy")) throw Error("Damaged link");
     if (name === "deploy") actions.push([step, name, code >> 3, byte(cells)]);
     else if (name === "undo" || name === "call") actions.push([step, name]);
+    else if (name === "move")
+      actions.push([step, name, byte(cells), byte(cells)]);
     else actions.push([step, name, byte(cells)]);
   }
   return {
@@ -87,13 +99,15 @@ export function openChallenge(hash: string): Invitation {
   if (text === undefined) return {};
   try {
     const recording = decode(text);
-    if (recording.rules !== RULES)
+    if (!PLAYABLE.includes(recording.rules))
       return {
         problem:
           "This challenge comes from another version of the game, so the scores can’t be compared. Play a battle and send a new one.",
       };
     const battle = replay(recording);
-    if (!battle.end) throw Error("Battle did not finish");
+    // A cut-off link can still finish, but not at the recorded moment.
+    if (!battle.end || battle.step !== recording.steps)
+      throw Error("Battle did not finish as recorded");
     return { battle };
   } catch {
     return {

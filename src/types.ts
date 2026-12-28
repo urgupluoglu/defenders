@@ -24,7 +24,10 @@ export interface Unit {
   stun: number;
   walk: boolean;
   volley: number;
-  // Combat tick when a running hero arrives.
+  // Upgrades bought, and the combat tick when this defender can move again.
+  rank?: number;
+  moved?: number;
+  // Combat tick when a running unit arrives.
   travel?: number;
   // Combat tick when the Warlord's Slam was interrupted.
   broke?: number;
@@ -75,7 +78,15 @@ export interface LaneStats {
 // [simulation step, command, arguments]
 export type Action = [
   step: number,
-  name: "deploy" | "lead" | "sell" | "activate" | "undo" | "call",
+  name:
+    | "deploy"
+    | "lead"
+    | "sell"
+    | "activate"
+    | "undo"
+    | "call"
+    | "upgrade"
+    | "move",
   a?: number,
   b?: number,
 ];
@@ -86,6 +97,10 @@ export interface Battle {
   // Attila: his unit while alive, and the combat ticks when he can act again.
   hero: { unit?: Unit; move: number; respawn: number; charge: number };
   lead(k: number): boolean;
+  // False when a challenge uses rules from before upgrades and moving.
+  tactics: boolean;
+  upgrade(u?: Unit): boolean;
+  move(u: Unit | undefined, k: number): boolean;
   mode: import("./encounters").Encounter;
   schedule: typeof import("./config").schedule;
   lanes: LaneStats[];

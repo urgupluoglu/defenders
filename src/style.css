@@ -870,3 +870,40 @@ body.cinema::after {
   padding: 8px;
   font: 12px system-ui;
 }
+
+#orders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 6px;
+}
+#orders:not(:has(button:not([hidden]))) {
+  display: none;
+}
+#tips #orders button {
+  min-height: 40px;
+  min-width: 0;
+  margin: 0;
+  touch-action: manipulation;
+}
+#tips #orders #upgrade {
+  color: #ffe9b0;
+  background: #4d4120;
+  border-color: #d8ac4c;
+}
+#tips #orders #move {
+  color: #d7f3ff;
+  background: #21434d;
+  border-color: #64a9bd;
+}
+#tips #orders #upgrade:hover:not(:disabled) {
+  background: #6d5c2c;
+}
+#tips #orders #move:is(:hover, .active):not(:disabled) {
+  background: #35697a;
+}
+@media (pointer: coarse) {
+  #tips #orders button {
+    min-height: 44px;
+  }
+}

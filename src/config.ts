@@ -1,8 +1,12 @@
 // Balance and spawn tables use 30 ticks per authored second. Play them 20% faster.
 export const TICKS_PER_SECOND = 36;
 export const COMBAT_PACE = 1.3;
-// Change this with every edit that alters a battle. Recordings only replay on matching rules.
-export const RULES = "1.4.0";
+// Change RULES with every edit that alters a battle. A version stays in PLAYABLE
+// while battles under it still play out exactly as they did.
+export const RULES = "1.6.0";
+export const PLAYABLE = ["1.4.0", RULES];
+// Upgrades and moving defenders arrived in 1.6.0.
+export const hasTactics = (rules: string) => rules !== "1.4.0";
 export type Stats = [
   hp: number,
   gold: number,
@@ -64,6 +68,14 @@ export const slam = {
   // Health he recovers when it lands.
   heal: 100,
 };
+// Each rank adds half of the original health, damage and healing.
+export const upgrade = { ranks: 2, power: 0.5 };
+export const upgradeCost = (id: number) =>
+  Math.round((stats[id][1] * 0.75) / 10) * 10;
+// Ticks before a defender can move again.
+export const moveDelay = 12 * TICKS_PER_SECOND;
+export const hillPower = 1.25;
+export const fordSpeed = 0.55;
 export const inAura = (dx: number, dz: number) =>
   Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
 export const roles = [
@@ -165,7 +177,7 @@ export const how: Record<number, string> = {
     "Half damage for 5s",
     might.pierce + " damage to 3 targets",
     "Stun nearby foes for 2.5s",
-    "Fire " + might.volley + " rapid shots",
+    might.volley + " arrows pierce the whole lane",
     might.lightning + " lightning damage to 4 foes",
     "Freeze lane for 2.5s",
     "Immune for 4.2s",

@@ -15,3 +15,7 @@ export { CreateGround } from "@babylonjs/core/Meshes/Builders/groundBuilder";
 import "@babylonjs/core/Culling/ray";
 import "@babylonjs/core/Engines/Extensions/engine.dynamicTexture";
 import "@babylonjs/core/Engines/Extensions/engine.query";
+// StandardMaterial otherwise downloads these after the game has started. If that
+// failed, the whole battlefield stayed invisible while units kept fighting.
+import "@babylonjs/core/Shaders/default.vertex";
+import "@babylonjs/core/Shaders/default.fragment";

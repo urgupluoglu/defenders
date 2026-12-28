@@ -6,8 +6,10 @@ import {
   isEnemy,
   powers,
   slam,
+  might,
   UnitId,
 } from "./config";
+import { terrain } from "./encounters";
 import type { Battle, Unit } from "./types";
 type Point = { x: number; y: number };
 export function paintBattle(
@@ -29,6 +31,9 @@ export function paintBattle(
     // Seconds since Attila landed and since victory, or negative.
     landed: number;
     won: number;
+    // Whose ability plays in slow motion, and how strongly (0 to 1).
+    star?: Unit;
+    focus: number;
   },
 ) {
   const {
@@ -315,10 +320,38 @@ export function paintBattle(
         aura(feet, (15 + sceneTime - u.flash) * zoom, co, sceneTime);
       if (sceneTime - u.hit < 10) sparks(p, co, (sceneTime - u.hit) / 10, 8);
       if (id === 3 || id === 11 || id === 4 || id === 5 || id === 7) {
-        if (id === 3 && sceneTime - u.burst < 4 && Number.isFinite(u.target)) {
-          const end = project(u.target, 0.56, z);
-          line(p, end, "#ffdf89", 1.5);
-          sparks(end, golden, (sceneTime - u.burst) / 4, 5);
+        if (id === 3 && sceneTime - u.flash < might.volley * 4 + 10) {
+          // Five blazing arrows, one after the other.
+          const reach = game.tactics ? 5.3 : Math.max(u.x + 0.5, u.target);
+          ctx.save();
+          for (let i = 0; i < might.volley; i++) {
+            const q = (sceneTime - u.flash - i * 4) / 10;
+            if (q <= 0 || q >= 1) continue;
+            const side = z + ((i * 2) % 5) * 0.11 - 0.22,
+              head = u.x + 0.3 + q * (reach + 1.6 - u.x),
+              tip = Math.min(reach, head),
+              tail = Math.max(u.x + 0.2, head - 2.4);
+            if (tail >= tip) continue;
+            const from = project(tail, 0.56, side),
+              to = project(tip, 0.56, side);
+            const streak = (c: string, w: number) => {
+              const g = ctx.createLinearGradient(from.x, from.y, to.x, to.y);
+              g.addColorStop(0, c + "00");
+              g.addColorStop(1, c);
+              ctx.beginPath();
+              ctx.moveTo(from.x, from.y);
+              ctx.lineTo(to.x, to.y);
+              ctx.strokeStyle = g;
+              ctx.lineWidth = w * zoom;
+              ctx.lineCap = "round";
+              ctx.stroke();
+            };
+            streak(ember, 13);
+            streak(golden, 7);
+            streak("#fffbe6", 3);
+            if (!less) glow(to, 24 * zoom, golden);
+          }
+          ctx.restore();
         }
         if (id === 7 && t >= 0 && t < 10 && Number.isFinite(u.target)) {
           const end = project(u.target, 0.52, u.targetLane - 2.5);
@@ -368,18 +401,52 @@ export function paintBattle(
         ctx.stroke();
         ctx.restore();
       }
-      if (id === UnitId.Attila && sceneTime - u.flash < 18) {
+      if (id === UnitId.Attila && sceneTime - u.flash < 22) {
         // Shockwave racing down the lane
-        const age = (sceneTime - u.flash) / 18;
+        const age = (sceneTime - u.flash) / 22;
         ctx.save();
-        ctx.globalAlpha *= 1 - age;
-        for (let i = 0; i < (less ? 1 : 3); i++) {
-          const front = u.x + 0.3 + Math.max(0, age * 3.4 - i * 0.35);
+        ctx.globalAlpha *= Math.min(1, (1 - age) * 1.8);
+        // Scorched ground behind the wave
+        const burn = Math.min(hero.chargeReach + 0.5, 0.4 + age * 4.6);
+        ctx.beginPath();
+        for (const [dx, dz] of [
+          [0.2, -0.16],
+          [burn, -0.46],
+          [burn, 0.46],
+          [0.2, 0.16],
+        ]) {
+          const corner = project(u.x + dx, 0.08, z + dz);
+          ctx.lineTo(corner.x, corner.y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = ember + "88";
+        ctx.fill();
+        if (!less)
+          for (let i = 0; i < 26; i++) {
+            const seed = Math.abs(Math.sin(i * 47.3)),
+              at = 0.3 + (i / 26) * 3.4,
+              since = age * 4.6 - at;
+            if (since < 0) continue;
+            diamond(
+              project(
+                u.x + at,
+                0.1 + Math.min(1.5, since * 0.7) * (0.4 + seed),
+                z + Math.sin(i * 12.9) * 0.45,
+              ),
+              (5 + seed * 7) * zoom,
+              i % 2 ? golden : ember,
+            );
+          }
+        for (let i = 0; i < (less ? 1 : 4); i++) {
+          const front =
+            u.x +
+            0.3 +
+            Math.min(hero.chargeReach, Math.max(0, age * 4.6 - i * 0.4));
           const tipAt = project(front + 0.3, 0.12, z);
           for (const side of [-1, 1]) {
             const wing = project(front - 0.12, 0.12, z + side * 0.42);
-            line(wing, tipAt, golden, (7 - i * 2) * zoom);
-            line(wing, tipAt, "#fff6d2", (2.6 - i * 0.6) * zoom);
+            line(wing, tipAt, golden, (13 - i * 2.4) * zoom);
+            line(wing, tipAt, "#fff6d2", (5 - i) * zoom);
           }
         }
         ctx.restore();
@@ -416,6 +483,21 @@ export function paintBattle(
     ctx.lineWidth = w;
     ctx.lineCap = "round";
     ctx.stroke();
+  }
+  // A short label lying over the battlefield.
+  function tag(x: number, lane: number, text: string) {
+    const p = project(x, 0.12, lane - 2.5);
+    ctx.save();
+    ctx.font = "bold 12px system-ui";
+    ctx.textAlign = "center";
+    const w = ctx.measureText(text).width + 14;
+    ctx.fillStyle = "#14302ddd";
+    ctx.beginPath();
+    ctx.roundRect(p.x - w / 2, p.y - 10, w, 20, 6);
+    ctx.fill();
+    ctx.fillStyle = "#ffe9b0";
+    ctx.fillText(text, p.x, p.y + 4);
+    ctx.restore();
   }
   function badge(p: Point, text: string, col: string) {
     ctx.beginPath();
@@ -468,7 +550,33 @@ export function paintBattle(
       ctx.stroke();
       ctx.restore();
     }
+    if (view.star) {
+      // Dim everything except the lane where it happens.
+      const u = view.star,
+        z = u.lane - 2.5,
+        end = u.id === UnitId.Attila ? u.x + hero.chargeReach + 1 : 5.6;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, innerWidth, innerHeight);
+      [
+        project(u.x - 0.6, 0, z + 0.5),
+        project(end, 0, z + 0.5),
+        project(end, 1.3, z - 0.5),
+        project(u.x - 0.6, 1.3, z - 0.5),
+      ].forEach((c, i) => (i ? ctx.lineTo(c.x, c.y) : ctx.moveTo(c.x, c.y)));
+      ctx.closePath();
+      ctx.globalAlpha = 0.5 * Math.max(0, view.focus);
+      ctx.fillStyle = "#0b1626";
+      ctx.fill("evenodd");
+      ctx.restore();
+    }
     rangePaint();
+    if (!preview && (game.prep || game.bossBreak)) {
+      const { water, hills } = terrain[game.mode];
+      for (const k of hills)
+        if (!unitAt(k)) tag((k % 10) - 4.5, Math.floor(k / 10), "+25% damage");
+      if (water.length) tag((water[0] % 10) - 4.5, 0.5, "Slows enemies");
+    }
     for (let j = 0; j < 6; j++) {
       let z = j - 2.5,
         soon = game.schedule
@@ -526,6 +634,19 @@ export function paintBattle(
         ctx.stroke();
         ctx.restore();
       }
+      // One gold chevron per upgrade, above the health bar.
+      const rank = preview ? 0 : (u.rank ?? 0);
+      for (let i = 0; i < rank; i++) {
+        const y = a.y - 14 - i * 7;
+        for (const [color, width] of [
+          ["#3a2410", 7],
+          [golden, 3.5],
+        ] as const) {
+          line({ x: a.x - 9, y: y + 5 }, { x: a.x, y }, color, width);
+          line({ x: a.x, y }, { x: a.x + 9, y: y + 5 }, color, width);
+        }
+      }
+      const above = a.y - 10 - (rank ? 6 + rank * 7 : 0);
       const broke = game.time - (u.broke ?? -1000) < slam.stagger;
       let status = preview
         ? ""
@@ -549,13 +670,18 @@ export function paintBattle(
                           ? "✦"
                           : "";
       if (status) {
-        ctx.fillStyle = "#112933";
-        ctx.font = "bold 13px system-ui";
+        const shout =
+          (u.id === UnitId.Archer || u.id === UnitId.Attila) &&
+          status === powers[u.id];
+        if (shout) status += "!";
+        ctx.fillStyle = shout ? "#b3260c" : "#112933";
+        ctx.font = "bold " + (shout ? 24 : 13) + "px system-ui";
         ctx.textAlign = "center";
         ctx.strokeStyle = "#ffffeb";
-        ctx.lineWidth = 3;
-        ctx.strokeText(status, a.x, a.y - 10);
-        ctx.fillText(status, a.x, a.y - 10);
+        ctx.lineWidth = shout ? 6 : 3;
+        ctx.lineJoin = "round";
+        ctx.strokeText(status, a.x, above);
+        ctx.fillText(status, a.x, above);
       }
     }
     fx();

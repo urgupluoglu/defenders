@@ -66,7 +66,17 @@ export function createAudio() {
       }
     }
   }
-  function cue(name: "hero" | "boss" | "slam" | "break" | "win") {
+  function cue(
+    name:
+      | "hero"
+      | "boss"
+      | "slam"
+      | "break"
+      | "win"
+      | "order"
+      | "volley"
+      | "charge",
+  ) {
     const play: Record<typeof name, () => void> = {
       hero: () =>
         [196, 294, 392].forEach((f, i) =>
@@ -75,6 +85,18 @@ export function createAudio() {
       boss: () =>
         [73, 78, 110].forEach((f) => tone(f, 1.6, 0.13, "sawtooth", f * 0.8)),
       slam: () => tone(120, 0.6, 0.2, "triangle", 34),
+      order: () => {
+        tone(330, 0.12, 0.06, "triangle");
+        tone(494, 0.22, 0.05, "triangle");
+      },
+      volley: () =>
+        [880, 990, 1100].forEach((f, i) =>
+          tone(f, 0.28 + i * 0.12, 0.07, "triangle", 190),
+        ),
+      charge: () => {
+        tone(98, 0.9, 0.2, "sawtooth", 41);
+        tone(196, 0.6, 0.1, "triangle", 392);
+      },
       break: () => tone(620, 0.35, 0.12, "square", 180),
       win: () =>
         [262, 330, 392, 523].forEach((f, i) =>

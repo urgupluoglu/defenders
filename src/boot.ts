@@ -24,6 +24,8 @@ export function controls() {
     label: document.querySelector<HTMLElement>("#label")!,
     msg: document.querySelector<HTMLElement>("#msg")!,
     ability: document.querySelector<HTMLButtonElement>("#ability")!,
+    upgrade: document.querySelector<HTMLButtonElement>("#upgrade")!,
+    move: document.querySelector<HTMLButtonElement>("#move")!,
     sell: document.querySelector<HTMLButtonElement>("#sell")!,
     zoom: document.querySelector<HTMLElement>("#zoom")!,
     minus: document.querySelector<HTMLButtonElement>("#minus")!,
@@ -104,7 +106,7 @@ export async function boot() {
   } catch (e) {
     console.error(e);
     fallback(
-      "Game initialization failed. Try opening the link in a desktop browser.",
+      "The game could not finish loading. Reload the page to try again.",
     );
   }
 }

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 for (const touch of [false, true])
   test(
     "deployment and restart " + (touch ? "touch" : "mouse"),
@@ -203,11 +203,11 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
   await expect(page.locator("#threat")).toContainText("2, 4, 6");
   expect(requests).toEqual([]);
 });
-test("v1.5 menu spacing, readable Skip and real feedback submission", async ({
+test("v1.6 menu spacing, readable Skip and real feedback submission", async ({
   page,
 }) => {
   await page.goto("/");
-  await expect(page.locator("#welcome .version")).toHaveText("v1.5");
+  await expect(page.locator("#welcome .version")).toHaveText("v1.6");
   await expect(page.locator("#welcome .version")).toHaveCSS(
     "text-transform",
     "none",
@@ -249,14 +249,15 @@ test("Attila is placed for free, shows his aura and can move", async ({
   await expect(page.locator("#label")).toContainText("Attila · 450 HP");
   await expect(page.locator("#ability")).toContainText("Charge");
   // Planning moves are free. The first move in combat starts the cooldown.
-  await page.click("#sell");
+  await page.click("#move");
   await page.mouse.click(520, 350);
   await expect(state).toHaveText("Move ready");
   await page.click("#call");
   await page.click("#hero");
   await page.mouse.click(600, 350);
   await expect(state).toHaveText(/Move \d+s/);
-  await expect(page.locator("#sell")).toBeDisabled();
+  await expect(page.locator("#move")).toBeDisabled();
+  await expect(page.locator("#sell")).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -272,4 +273,111 @@ test("the next wave is previewed and can be folded away", async ({ page }) => {
   await page.locator("#intelToggle").click();
   await page.locator("#call").click();
   await expect(page.locator("#intelToggle")).toContainText("Next · Wave 2");
+});
+
+test("a defender can be upgraded and moved", async ({ page }) => {
+  await page.goto("/");
+  await page.click("#begin");
+  await page.click("#cards button:first-child");
+  await page.mouse.click(600, 350);
+  await expect(page.locator("#gold")).toHaveText("240");
+  await page.mouse.click(600, 350);
+  await expect(page.locator("#upgrade")).toHaveText("Upgrade 50");
+  await page.click("#upgrade");
+  await expect(page.locator("#gold")).toHaveText("190");
+  await expect(page.locator("#label")).toContainText("★ · 375 HP");
+  await page.click("#upgrade");
+  await expect(page.locator("#upgrade")).toHaveText("Max rank");
+  await expect(page.locator("#upgrade")).toBeDisabled();
+  await expect(page.locator("#sell")).toHaveText("Remove +80");
+  await page.click("#call");
+  await page.click("#move");
+  await page.mouse.click(520, 350);
+  await expect(page.locator("#move")).toHaveText(/Move · \d+s/);
+  await expect(page.locator("#label")).toContainText("Swordsman ★★");
+});
+test("Golden Ford blocks its river and has its own guide", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#load")).toBeHidden();
+  await page.selectOption("#encounter", "ford");
+  await expect(page.locator("#briefing")).toContainText("river");
+  await page.click("#begin");
+  await expect(page.locator("#threat")).toContainText("Lanes 3, 4");
+  await page.click("#cards button:first-child");
+  // Walk along the river's lane until the pointer reports its cell.
+  await page.mouse.move(711, 312);
+  await expect(page.locator("#hint")).toContainText("Cell 7");
+  await page.mouse.click(711, 312);
+  await expect(page.locator("#msg")).toHaveText("That cell is blocked.");
+  await expect(page.locator("#gold")).toHaveText("300");
+});
+
+// Share of the picture showing the engine's bare background.
+async function bare(page: Page) {
+  const image = (await page.screenshot()).toString("base64");
+  return page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + data;
+    await img.decode();
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [img.width, img.height];
+    const ctx = c.getContext("2d")!;
+    ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let n = 0;
+    for (let i = 0; i < d.length; i += 4)
+      if (
+        Math.abs(d[i] - 51) < 12 &&
+        Math.abs(d[i + 1] - 51) < 12 &&
+        Math.abs(d[i + 2] - 76) < 12
+      )
+        n++;
+    return (n * 4) / d.length;
+  }, image);
+}
+test("the battlefield never depends on late shader downloads", async ({
+  page,
+}) => {
+  const late: string[] = [];
+  await page.route(/default[._-](vertex|fragment)/i, (route) => {
+    late.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto("/");
+  await expect(page.locator("#load")).toBeHidden();
+  for (const mode of ["quick", "ford", "quick"]) {
+    await page.selectOption("#encounter", mode);
+    await page.click("#begin");
+    await page.waitForTimeout(300);
+    expect(await bare(page)).toBeLessThan(0.05);
+    await page.click("#pause");
+    await page.click("#retry");
+  }
+  expect(late).toEqual([]);
+});
+test("several defenders can be placed quickly", async ({ page }) => {
+  await page.goto("/");
+  await page.click("#begin");
+  const gold = page.locator("#gold"),
+    portrait = page.locator("#cards button:first-child");
+  // A double click still picks the portrait, which then stays selected.
+  await portrait.dblclick();
+  await page.mouse.click(600, 350);
+  await page.mouse.click(520, 350);
+  await expect(gold).toHaveText("180");
+  // The mouse slips while clicking.
+  await page.mouse.move(600, 420);
+  await page.mouse.down();
+  await page.mouse.move(612, 424);
+  await page.mouse.up();
+  await expect(gold).toHaveText("120");
+  // Choosing the portrait again keeps it ready.
+  await portrait.click();
+  await expect(portrait).toHaveClass(/active/);
+  // Escape puts the portrait back without opening the pause menu.
+  await page.keyboard.press("Escape");
+  await expect(portrait).not.toHaveClass(/active/);
+  await expect(page.locator("#pause")).toHaveText("Pause");
+  await page.mouse.click(680, 350);
+  await expect(gold).toHaveText("120");
 });

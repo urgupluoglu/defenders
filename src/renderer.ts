@@ -14,12 +14,24 @@ import { paintBattle } from "./effects";
 
 import * as B from "./engine";
 import { templates, loadAll, loadModel } from "./models";
-import { guides, terrain, waveIntel, names, saveBest } from "./encounters";
+import { terrain, waveIntel, names, saveBest } from "./encounters";
 import { upgrade as growth, upgradeCost } from "./config";
 import type { Encounter } from "./encounters";
 import { mountReport, verdict } from "./reportView";
 import { beats, challengeURL } from "./challenge";
 import { rival } from "./rival";
+import {
+  auraOf,
+  brag,
+  dailyOf,
+  dateOf,
+  guideOf,
+  medalOf,
+  medals,
+  saveDaily,
+  titleOf,
+  today,
+} from "./daily";
 import type { controls } from "./boot";
 import { roles, stats, sideRange, powers, traits, how } from "./config";
 import { battle } from "./battle";
@@ -709,7 +721,10 @@ export async function run(
     for (const p of painted) p.m.setVerticesData("color", p[next]);
   }
   dress("quick");
-  ui.encounter.addEventListener("change", () => dress(ui.encounter.value));
+  const special = () => rival.invitation.battle?.daily ?? dailyOf(today());
+  ui.encounter.addEventListener("change", () =>
+    dress(ui.encounter.value === "daily" ? special().mode : ui.encounter.value),
+  );
   let focus = new V(-1.08, 0, 0),
     angle = -0.646,
     elev = 0.524,
@@ -779,7 +794,7 @@ export async function run(
   function record(result: string) {
     if (!active) return;
     active = false;
-    if (consent.checked && game.mode === "quick")
+    if (consent.checked && game.mode === "quick" && !game.daily)
       report({
         kind: "stats",
         level: game.level,
@@ -1354,6 +1369,8 @@ gl_FragColor=vec4(c,1.);
       sync();
     };
   });
+  let counts = false,
+    streak = 0;
   function startBattle() {
     clearMoments();
     starLeft = 0;
@@ -1361,18 +1378,26 @@ gl_FragColor=vec4(c,1.);
     intelShown = "";
     celebrate = 0;
     hover = -1;
+    const daily = ui.encounter.value === "daily" ? special() : undefined;
     game = battle(
-      difficulty.value as Difficulty,
-      ui.encounter.value as Encounter,
+      daily ? "Normal" : (difficulty.value as Difficulty),
+      daily ? daily.mode : (ui.encounter.value as Encounter),
       rival.invitation.battle?.rules,
+      daily,
     );
+    // Older days can be replayed through a link, but no longer count.
+    streak = 0;
+    counts = daily?.day === today();
     moving = false;
     dress(game.mode);
     upcoming.clear();
     for (const [second, , id] of game.schedule)
       if (id > 8 && !upcoming.has(id)) upcoming.set(id, second * 30);
-    document.querySelector("#brand b")!.textContent =
-      game.mode === "quick" ? "Attila’s Army" : names[game.mode];
+    document.querySelector("#brand b")!.textContent = daily
+      ? "Daily · " + dateOf(daily.day)
+      : game.mode === "quick"
+        ? "Attila’s Army"
+        : names[game.mode];
     active = true;
     classes = 0;
     startMenu = false;
@@ -1391,6 +1416,7 @@ gl_FragColor=vec4(c,1.);
         friend.end + " · " + (6 - friend.spent.size) + " gates left",
         2.4,
       );
+    else if (daily) caption(daily.twist.name, daily.twist.text, 4);
     document.querySelector("#brand small")!.textContent = friend
       ? "Beat " + friend.score.toLocaleString("en")
       : "Defenders";
@@ -1475,7 +1501,12 @@ gl_FragColor=vec4(c,1.);
         const pause = heroWait();
         if (choice === d.id) update(msg, "Tap a free cell to send him there.");
         else if (game.time >= errorUntil)
-          update(msg, "Aura +15% attack speed · Charge hits 3 cells ahead");
+          update(
+            msg,
+            "Aura +" +
+              auraOf(game) +
+              "% attack speed · Charge hits 3 cells ahead",
+          );
         ui.move.disabled = pause > 0;
         update(ui.move, pause ? "Move · " + pause + "s" : "Move");
         return;
@@ -1512,7 +1543,7 @@ gl_FragColor=vec4(c,1.);
         choice >= 0
           ? roles[choice] + " · Range " + stats[choice][4]
           : game.prep
-            ? "Protect lanes " + guides[game.mode].lanes
+            ? "Protect lanes " + guideOf(game).lanes
             : "Hold the village",
       );
       update(
@@ -1566,13 +1597,15 @@ gl_FragColor=vec4(c,1.);
     if (game.end && friend) result.textContent = verdict(game, friend);
     if (!shade.hidden) showReport(game, friend);
     ui.share.hidden = !game.end;
-    ui.share.textContent = friend ? "Challenge back" : "Challenge a friend";
+    ui.share.textContent = friend
+      ? "Challenge back"
+      : game.daily
+        ? "Share result"
+        : "Challenge a friend";
     ui.shareStatus.textContent = "";
     ui.shareText.hidden = true;
     summary.textContent =
-      names[game.mode] +
-      " · " +
-      game.level +
+      titleOf(game) +
       " · " +
       game.kills +
       " defender kills · " +
@@ -1581,26 +1614,40 @@ gl_FragColor=vec4(c,1.);
     if (game.end) {
       record(game.end);
       let best = game.score;
+      const medal = game.daily
+        ? medalOf(6 - game.spent.size, game.end === "Village defended")
+        : 0;
       try {
-        best = saveBest(game, localStorage);
+        if (!game.daily) best = saveBest(game, localStorage);
+        else if (counts) {
+          // Once per battle, although this panel can open again.
+          counts = false;
+          const now = saveDaily(game, localStorage);
+          best = now.played!.score;
+          streak = now.streak;
+          dispatchEvent(new Event("daily"));
+        }
       } catch {}
       summary.textContent += " · Score " + game.score + " · Best " + best;
+      if (medal) summary.textContent += " · " + medals[medal] + " medal";
+      if (streak > 1) summary.textContent += " · 🔥 " + streak + " days";
     }
     retry.textContent = game.end ? "Play again" : "Restart";
   }
   ui.share.onclick = async () => {
     const score = game.score.toLocaleString("en"),
       friend = rival.invitation.battle;
-    const message =
-      (friend && beats(game, friend) > 0
-        ? "I beat your score with " + score + " points"
-        : "I scored " + score + " points") +
-      " in Attila’s Army (" +
-      names[game.mode] +
-      ", " +
-      game.level +
-      "). Can you beat me? " +
-      challengeURL(game);
+    const message = game.daily
+      ? brag(game, streak) + "\nCan you beat me? " + challengeURL(game)
+      : (friend && beats(game, friend) > 0
+          ? "I beat your score with " + score + " points"
+          : "I scored " + score + " points") +
+        " in Attila’s Army (" +
+        names[game.mode] +
+        ", " +
+        game.level +
+        "). Can you beat me? " +
+        challengeURL(game);
     try {
       await navigator.clipboard.writeText(message);
       ui.shareStatus.textContent =
@@ -1713,7 +1760,9 @@ gl_FragColor=vec4(c,1.);
     if (call.hidden !== !countdown) call.hidden = !countdown;
     update(call, game.bossBreak ? "Start boss now" : "Call first wave");
     buttons.forEach((b, i) => {
-      const disabled = game.gold < stats[i][1];
+      const away = !!game.daily?.missing.includes(i),
+        disabled = away || game.gold < stats[i][1];
+      b.classList.toggle("away", away);
       if (b.disabled !== disabled) b.disabled = disabled;
     });
     const rest = heroWait(),
@@ -1749,7 +1798,7 @@ gl_FragColor=vec4(c,1.);
         ? choice >= 0
           ? "Tap a highlighted lane to deploy."
           : allies.length < 3
-            ? guides[game.mode].hint
+            ? guideOf(game).hint
             : !game.hero.unit
               ? "Place Attila for free. Defenders beside him attack faster."
               : "Call the first wave or wait for the countdown."
@@ -1780,7 +1829,7 @@ gl_FragColor=vec4(c,1.);
       update(
         threat,
         game.prep
-          ? guides[game.mode].opening
+          ? guideOf(game).opening
           : boss
             ? "Lane 4 · Resists arrows · Use magic"
             : game.stage === 4
@@ -1791,7 +1840,7 @@ gl_FragColor=vec4(c,1.);
                   " / " +
                   game.schedule.length +
                   " cleared · " +
-                  guides[game.mode].waves[game.stage],
+                  guideOf(game).waves[game.stage],
       );
     }
     if (

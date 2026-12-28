@@ -19,13 +19,19 @@ import {
   upgrade as growth,
   upgradeCost,
 } from "./config";
+import type { Daily } from "./daily";
 import { freshUnit, type Difficulty, type Unit, type Battle } from "./types";
 export function battle(
   level: Difficulty = "Normal",
   mode: Encounter = "quick",
   rules = RULES,
+  daily?: Daily,
 ) {
-  const schedule = plans[mode],
+  if (daily) mode = daily.mode;
+  const twist = daily?.twist,
+    recharge = twist?.recharge ?? 1,
+    chiefly = twist?.chief ?? 1;
+  const schedule = daily?.schedule ?? plans[mode],
     { water, hills } = terrain[mode];
   const mult = { Easy: 0.8, Normal: 1, Hard: 1.2 }[level],
     sold = Array.from({ length: 8 }, (): number[] => []);
@@ -36,7 +42,7 @@ export function battle(
     move,
     step: 0,
     log: [],
-    hero: { move: 0, respawn: 0, charge: 300 },
+    hero: { move: 0, respawn: 0, charge: 300 * chiefly },
     call,
     lead,
     deploy,
@@ -46,6 +52,7 @@ export function battle(
     tick,
     level,
     mode,
+    daily,
     schedule,
     lanes: Array.from({ length: 6 }, () => ({
       kills: 0,
@@ -56,7 +63,7 @@ export function battle(
     speed: (COMBAT_PACE * 30) / Hz,
     stage: 0,
     score: 0,
-    gold: 300,
+    gold: twist?.gold ?? 300,
     prep: 20 * Hz,
     bossBreak: 0,
     time: 0,
@@ -71,14 +78,17 @@ export function battle(
     clock: 0,
   };
   function add(id: number, x: number, lane: number, k: number) {
-    let max = stats[id][0] * (isEnemy(id) ? mult : 1);
+    let max = stats[id][0] * (isEnemy(id) ? mult * (twist?.health ?? 1) : 1);
     let u = freshUnit(
       id,
       x,
       lane,
       k,
       max,
-      Math.max(g.time + 300, id < 8 ? sold[id].shift() || 0 : 0),
+      Math.max(
+        g.time + 300 * (id < 8 ? recharge : 1),
+        id < 8 ? sold[id].shift() || 0 : 0,
+      ),
     );
     g.units.push(u);
     return u;
@@ -114,7 +124,7 @@ export function battle(
       if (!planning && g.time < h.move) return false;
       travel(u, x, lane, k, planning);
     }
-    if (!planning) h.move = g.time + hero.move;
+    if (!planning) h.move = g.time + hero.move * chiefly;
     g.log.push([g.step, "lead", k]);
     return true;
   }
@@ -183,7 +193,7 @@ export function battle(
       k >= 60
     )
       return false;
-    if (g.gold < stats[id][1]) return false;
+    if (g.gold < stats[id][1] || daily?.missing.includes(id)) return false;
     let x = (k % 10) - 4.5,
       lane = Math.floor(k / 10);
     if (!free(x, lane)) return false;
@@ -341,7 +351,9 @@ export function battle(
           e.x - d.x <= hero.chargeReach,
       );
     if (!list.length && id !== 0 && id !== 6) return false;
-    d.cd = g.time + (id === 15 ? hero.charge : cooldown[id] * 30);
+    d.cd =
+      g.time +
+      (id === 15 ? hero.charge * chiefly : cooldown[id] * 30 * recharge);
     d.flash = g.time;
     d.arcs = list.slice(0, 4).map((e) => [e.x, e.lane]);
     if (id === 0 || id === 6) d.guard = g.time + (id === 0 ? 180 : 150);
@@ -409,7 +421,7 @@ export function battle(
     const chief = allies.find((u) => u.id === 15);
     const pace = (d: Unit) =>
       chief && d !== chief && inAura(d.x - chief.x, d.lane - chief.lane)
-        ? g.speed * (1 + hero.aura)
+        ? g.speed * (1 + hero.aura * (twist?.aura ?? 1))
         : g.speed;
     for (let d of allies) {
       if (d.volley && t % 4 === 0) {
@@ -507,6 +519,7 @@ export function battle(
           (spec[5]! *
             g.speed *
             (e.slow > t ? 0.7 : 1) *
+            (twist?.speed ?? 1) *
             (water.length && e.x > 1 && e.x < 2 ? fordSpeed : 1)) /
           30;
       if (e.x <= -5) {

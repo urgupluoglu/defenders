@@ -1,4 +1,5 @@
 import { battle } from "./battle";
+import { dailyOf } from "./daily";
 import { PLAYABLE, RULES } from "./config";
 import type { Encounter } from "./encounters";
 import type { Action, Battle, Difficulty } from "./types";
@@ -9,6 +10,8 @@ export interface Recording {
   mode: Encounter;
   level: Difficulty;
   steps: number;
+  // The Daily Battle of this day, which also decides mode and level.
+  day?: number;
   actions: Action[];
 }
 export function recordingOf(g: Battle): Recording {
@@ -17,6 +20,7 @@ export function recordingOf(g: Battle): Recording {
     mode: g.mode,
     level: g.level,
     steps: g.step,
+    ...(g.daily && { day: g.daily.day }),
     actions: g.log.map((a) => [...a] as Action),
   };
 }
@@ -49,7 +53,12 @@ function apply(g: Battle, [, name, a, b]: Action) {
 }
 export function replay(r: Recording) {
   if (!PLAYABLE.includes(r.rules)) throw new RulesMismatch(r.rules);
-  const g = battle(r.level, r.mode, r.rules);
+  const g = battle(
+    r.level,
+    r.mode,
+    r.rules,
+    r.day ? dailyOf(r.day) : undefined,
+  );
   let next = 0;
   for (;;) {
     for (; next < r.actions.length && r.actions[next][0] === g.step; next++)

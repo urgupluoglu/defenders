@@ -7,6 +7,7 @@ import { boot } from "./boot";
 import { rival } from "./rival";
 import { guides, names, type Encounter } from "./encounters";
 import { Outcome } from "./reportView";
+import { DAY, dailyOf, dateOf, medals, places, progress, today } from "./daily";
 import "./style.css";
 function App() {
   useEffect(() => {
@@ -93,7 +94,7 @@ function App() {
       <div id="shade" hidden>
         <section>
           <small>
-            Defenders · Attila’s Army · <span className="version">v1.6</span>
+            Defenders · Attila’s Army · <span className="version">v1.7</span>
           </small>
           <b id="result"></b>
           <p id="summary"></p>
@@ -146,14 +147,44 @@ function App() {
 }
 createRoot(document.getElementById("root")!).render(<App />);
 
+// Today, kept current while the menu stays open, and what was achieved.
+function useToday() {
+  const read = () => {
+    let done: Partial<ReturnType<typeof progress>> = {};
+    try {
+      done = progress(today(), localStorage);
+    } catch {}
+    const hours = Math.ceil((DAY - (Date.now() % DAY)) / 3600000);
+    return { day: today(), hours, streak: 0, ...done };
+  };
+  const [state, setState] = useState(read);
+  useEffect(() => {
+    const refresh = () => setState(read());
+    const timer = setInterval(refresh, 20000);
+    addEventListener("daily", refresh);
+    return () => {
+      clearInterval(timer);
+      removeEventListener("daily", refresh);
+    };
+  }, []);
+  return state;
+}
 function Menu() {
   const [{ battle, problem }, setInvitation] = useState(rival.invitation);
-  const [mode, setMode] = useState<Encounter>(battle?.mode ?? "quick");
+  const [mode, setMode] = useState<Encounter | "daily">(
+    battle ? (battle.daily ? "daily" : battle.mode) : "quick",
+  );
+  const { day, hours, played, streak } = useToday();
+  const daily = battle?.daily ?? dailyOf(day);
+  // Tell the battlefield behind the menu which season to show.
+  useEffect(() => {
+    document.querySelector("#encounter")!.dispatchEvent(new Event("change"));
+  }, [mode, day]);
   return (
     <div id="welcome" hidden>
       <section>
         <small>
-          Defenders · Quick demo · <span className="version">v1.6</span>
+          Defenders · Quick demo · <span className="version">v1.7</span>
         </small>
         <b>Attila’s Army</b>
         {battle && (
@@ -181,14 +212,35 @@ function Menu() {
             {problem}
           </p>
         )}
+        {!battle && (
+          <button
+            id="dailyCard"
+            aria-pressed={mode === "daily"}
+            onClick={() => setMode("daily")}
+          >
+            <strong>Daily Battle · {dateOf(day)}</strong>
+            <span>
+              {daily.twist.name} on {places[daily.mode]}
+            </span>
+            <em>
+              {played
+                ? `Best ${played.score.toLocaleString("en")}${
+                    played.medal ? " · " + medals[played.medal] : ""
+                  } · Next in ${hours} h`
+                : "Not played yet · " + hours + " h left"}
+              {streak > 0 && ` · 🔥 ${streak} ${streak > 1 ? "days" : "day"}`}
+            </em>
+          </button>
+        )}
         <label hidden={!!battle}>
           Battle{" "}
           <select
             id="encounter"
             disabled={!!battle}
             value={mode}
-            onChange={(e) => setMode(e.target.value as Encounter)}
+            onChange={(e) => setMode(e.target.value as Encounter | "daily")}
           >
+            <option value="daily">Daily Battle</option>
             {Object.entries(names).map(([value, name]) => (
               <option key={value} value={value}>
                 {name}
@@ -196,7 +248,17 @@ function Menu() {
             ))}
           </select>
         </label>
-        <p id="briefing">{guides[mode].brief}</p>
+        <p id="briefing">
+          {mode === "daily" ? (
+            <>
+              <strong>{daily.twist.name}.</strong> {daily.twist.text} Everyone
+              plays this same battle today. Play as often as you like: your best
+              score counts.
+            </>
+          ) : (
+            guides[mode].brief
+          )}
+        </p>
         <label>
           Graphics{" "}
           <select id="graphics">
@@ -205,7 +267,7 @@ function Menu() {
             <option>Performance</option>
           </select>
         </label>
-        <label hidden={!!battle}>
+        <label hidden={!!battle || mode === "daily"}>
           Difficulty{" "}
           <select
             id="difficulty"
@@ -241,19 +303,22 @@ function Menu() {
         <button id="begin">
           {battle
             ? "Beat " + battle.score.toLocaleString("en")
-            : "Prepare defenses"}
+            : mode === "daily"
+              ? "Play today’s battle"
+              : "Prepare defenses"}
         </button>
         <button id="watch">Watch combat preview</button>
         <div style={{ fontSize: 11, textAlign: "center" }}>
           <button className="feedback">Give feedback</button>
           <details id="privacy">
-            <summary>Privacy and credits</summary>High scores stay in your
-            browser. If enabled, each run shares difficulty, outcome, minute
-            reached and classes used for balancing. Feedback is separate.
-            Neither includes a player ID. Cloudflare hosts this site and
-            processes requests including IP addresses for delivery and abuse
-            controls. Reports expire after 30 days. A challenge link contains
-            the moves and settings of that battle and nothing about you.{" "}
+            <summary>Privacy and credits</summary>High scores and Daily Battle
+            results stay in your browser. If enabled, each run shares
+            difficulty, outcome, minute reached and classes used for balancing.
+            Feedback is separate. Neither includes a player ID. Cloudflare hosts
+            this site and processes requests including IP addresses for delivery
+            and abuse controls. Reports expire after 30 days. A challenge link
+            contains the moves and settings of that battle and nothing about
+            you.{" "}
             <a
               href="https://github.com/urgupluoglu/defenders"
               target="_blank"

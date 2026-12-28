@@ -20,13 +20,13 @@ test("the Daily Battle is played, remembered and shared", async ({
   });
   await page.goto("/");
   await expect(page.locator("#load")).toBeHidden();
-  const card = page.locator("#dailyCard");
+  const card = page.locator("[data-battle=daily]");
   await expect(card).toContainText("28 Dec");
-  await expect(card).toContainText("Not played yet · 9 h left · 🔥 1 day");
+  await expect(card).toContainText("9 h left · 🔥 1 day");
   await card.click();
   await expect(page.locator("#encounter")).toHaveValue("daily");
-  await expect(page.locator("#difficulty")).toBeHidden();
-  await expect(page.locator("#briefing")).toContainText("same battle today");
+  await expect(page.locator("#difficulty")).toBeDisabled();
+  await expect(card).toContainText("same battle for everyone");
   await page.screenshot({ path: "test-results/daily-menu.png" });
   await page.click("#begin");
   await expect(page.locator("#brand b")).toHaveText("Daily · 28 Dec");
@@ -58,8 +58,10 @@ test("absent classes cannot be chosen", async ({ page }) => {
   await page.clock.setFixedTime(day(31));
   await page.goto("/");
   await expect(page.locator("#load")).toBeHidden();
-  await page.click("#dailyCard");
-  await expect(page.locator("#briefing")).toContainText("Short-Handed");
+  await page.click("[data-battle=daily]");
+  await expect(page.locator("[data-battle=daily]")).toContainText(
+    "Short-Handed",
+  );
   await page.click("#begin");
   await expect(page.locator("#cards button.away")).toHaveCount(2);
   await expect(page.locator("#cards button.away").first()).toBeDisabled();

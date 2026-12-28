@@ -908,35 +908,6 @@ body.cinema::after {
   }
 }
 
-#dailyCard {
-  display: grid;
-  gap: 2px;
-  width: 100%;
-  margin: 12px 0 4px;
-  padding: 10px 14px;
-  text-align: left;
-  line-height: 1.4;
-  color: #fff6de;
-  background: #ffd37a14;
-  border: 1px solid #ffd37a;
-  border-radius: 12px;
-}
-#dailyCard strong {
-  color: #ffda8b;
-  font-size: 15px;
-}
-#dailyCard em {
-  font-style: normal;
-  font-size: 12px;
-  color: #c9d6c9;
-}
-#dailyCard:hover {
-  background: #ffd37a26;
-}
-#dailyCard[aria-pressed="true"] {
-  background: #ffd37a33;
-  box-shadow: 0 0 0 1px #ffd37a;
-}
 #cards button.away {
   filter: grayscale(1);
   opacity: 0.35;
@@ -964,11 +935,133 @@ body.cinema::after {
   #welcome select {
     padding: 7px 10px;
   }
-  #dailyCard {
-    margin: 6px 0 2px;
-    padding: 8px 14px;
-  }
   #welcome .feedback {
     margin-top: 12px;
+  }
+}
+
+#welcome section:has(#battles) {
+  width: min(1060px, 94vw);
+  max-width: none;
+  box-sizing: border-box;
+}
+#battles {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin: 10px 0 14px;
+  padding: 0;
+  border: 0;
+}
+#battles legend {
+  padding: 0;
+  margin-bottom: 8px;
+  color: #ffda8b;
+  font-weight: 700;
+}
+#welcome #battles label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0 12px 12px;
+  line-height: 1.4;
+  overflow: hidden;
+  cursor: pointer;
+  background: #ffffff0d;
+  border: 2px solid #ffffff2e;
+  border-radius: 16px;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+#battles input {
+  position: absolute;
+  opacity: 0;
+}
+#battles img {
+  width: calc(100% + 24px);
+  margin: 0 -12px 6px;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+#battles strong {
+  font: bold 19px Georgia;
+  color: #fff6de;
+}
+#battles em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffda8b;
+}
+#battles span {
+  font-size: 13px;
+  color: #dbe5da;
+}
+#battles small {
+  margin-top: auto;
+  padding-top: 4px;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #ffda8b;
+}
+#welcome #battles label:hover {
+  border-color: #ffd37a99;
+}
+#welcome #battles label:has(:checked) {
+  background: #ffd37a26;
+  border-color: #ffd37a;
+}
+#battles label:has(:checked)::after {
+  content: "✓";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  text-align: center;
+  font: bold 16px/26px system-ui;
+  color: #152f2b;
+  background: #ffda8b;
+}
+#battles label:has(:focus-visible) {
+  outline: 3px solid #fff6de;
+  outline-offset: 2px;
+}
+#settings,
+#options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+}
+#begin:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 900px) {
+  #battles {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (max-height: 700px) {
+  #battles img {
+    aspect-ratio: 16 / 6;
+  }
+}
+
+/* Side by side under the four cards, stacked in narrow menus. */
+@media (min-width: 901px) {
+  #battles ~ #actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 10px;
+  }
+  #battles ~ #actions button {
+    width: 300px;
+    margin: 0;
   }
 }

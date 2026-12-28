@@ -23,6 +23,7 @@ for (const touch of [false, true])
       await p.waitForSelector("#load", { state: "hidden", timeout: 20000 });
       await press("#watch");
       await press("#exitPreview");
+      await press("[data-battle=quick]");
       await press("#begin");
       await press("#cards button:first-child");
       if (touch) await p.touchscreen.tap(512, 350);
@@ -82,6 +83,7 @@ test("graphics preserve picking and load preview on demand", async ({
     await page.waitForTimeout(1200);
     await page.screenshot({ path: "test-results/" + mode + ".jpg" });
     await page.click("#exitPreview");
+    await page.click("[data-battle=quick]");
     await page.click("#begin");
     await page.mouse.move(555, 366);
     cells.push(await page.innerText("#hint"));
@@ -107,7 +109,10 @@ test("simulated background lifecycle suspends audio and preserves controls", asy
   });
   await page.goto("/");
   await page.waitForSelector("#load", { state: "hidden" });
-  await page.check("#audioOn");
+  // Sound is on unless the player turns it off.
+  await expect(page.locator("#audioOn")).toBeChecked();
+  await expect(page.locator("#soundSwitch")).toHaveText("Sound on");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   await expect(page.locator("body")).toHaveAttribute("data-audio", "running");
   const session = await page.context().newCDPSession(page);
@@ -147,10 +152,12 @@ test("failed enemy download can be retried without reloading the game", async ({
   await page.goto("/");
   await page.click("#watch");
   await expect(page.locator("#watch")).toHaveText("Retry combat preview");
-  await expect(page.locator("#begin")).toBeEnabled();
+  // Leaving the preview does not skip the choice of a battle.
+  await expect(page.locator("#begin")).toBeDisabled();
   await page.click("#watch");
   await expect(page.locator("#exitPreview")).toBeVisible();
   await page.click("#exitPreview");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   await expect(page.locator("#gold")).toHaveText("300");
 });
@@ -164,6 +171,7 @@ test("touch guard activation cannot remove a defender", async ({
     viewport: { width: 1024, height: 768 },
   });
   await p.goto("/");
+  await p.tap("[data-battle=quick]");
   await p.tap("#begin");
   await p.tap("#cards button:first-child");
   await p.touchscreen.tap(512, 350);
@@ -185,9 +193,11 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
     if (req.url().endsWith("/report")) requests.push(req.url());
   });
   await page.goto("/");
-  await expect(page.locator("#encounter")).toHaveValue("quick");
+  await expect(page.locator("#encounter")).toHaveValue("");
+  await expect(page.locator("#begin")).toHaveText("Choose a battle");
   await page.check("#consent");
-  await page.selectOption("#encounter", "convoy");
+  await page.click("[data-battle=convoy]");
+  await expect(page.locator("#consent")).toBeDisabled();
   await page.click("#begin");
   await expect(page.locator("#threat")).toContainText("1, 3, 5");
   await expect(page.locator("#cards button:enabled")).toHaveCount(8);
@@ -198,7 +208,7 @@ test("convoy report, pause, privacy and return to Quick Play", async ({
   await page.click("#resume");
   await page.click("#pause");
   await page.click("#retry");
-  await page.selectOption("#encounter", "quick");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   await expect(page.locator("#threat")).toContainText("2, 4, 6");
   expect(requests).toEqual([]);
@@ -226,6 +236,7 @@ test("v1.7 menu spacing, readable Skip and real feedback submission", async ({
     "Saved on the local preview server",
   );
   await page.click("#dismiss");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   await page.hover("#skipGuide");
   await expect(page.locator("#skipGuide")).toHaveCSS(
@@ -239,6 +250,7 @@ test("Attila is placed for free, shows his aura and can move", async ({
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   const state = page.locator("#hero em");
   await expect(state).toHaveText("Free");
@@ -264,6 +276,7 @@ test("Attila is placed for free, shows his aura and can move", async ({
 test("the next wave is previewed and can be folded away", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#load")).toBeHidden();
+  await page.click("[data-battle=quick]");
   await page.locator("#begin").click();
   const intel = page.locator("#intel");
   await expect(intel).toContainText("8 × Goblin · Lanes 2, 4, 6");
@@ -277,6 +290,7 @@ test("the next wave is previewed and can be folded away", async ({ page }) => {
 
 test("a defender can be upgraded and moved", async ({ page }) => {
   await page.goto("/");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   await page.click("#cards button:first-child");
   await page.mouse.click(600, 350);
@@ -299,8 +313,8 @@ test("a defender can be upgraded and moved", async ({ page }) => {
 test("Golden Ford blocks its river and has its own guide", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#load")).toBeHidden();
-  await page.selectOption("#encounter", "ford");
-  await expect(page.locator("#briefing")).toContainText("river");
+  await page.click("[data-battle=ford]");
+  await expect(page.locator("[data-battle=ford]")).toContainText("river");
   await page.click("#begin");
   await expect(page.locator("#threat")).toContainText("Lanes 3, 4");
   await page.click("#cards button:first-child");
@@ -346,7 +360,7 @@ test("the battlefield never depends on late shader downloads", async ({
   await page.goto("/");
   await expect(page.locator("#load")).toBeHidden();
   for (const mode of ["quick", "ford", "quick"]) {
-    await page.selectOption("#encounter", mode);
+    await page.click(`[data-battle=${mode}]`);
     await page.click("#begin");
     await page.waitForTimeout(300);
     expect(await bare(page)).toBeLessThan(0.05);
@@ -357,6 +371,7 @@ test("the battlefield never depends on late shader downloads", async ({
 });
 test("several defenders can be placed quickly", async ({ page }) => {
   await page.goto("/");
+  await page.click("[data-battle=quick]");
   await page.click("#begin");
   const gold = page.locator("#gold"),
     portrait = page.locator("#cards button:first-child");
@@ -380,4 +395,54 @@ test("several defenders can be placed quickly", async ({ page }) => {
   await expect(page.locator("#pause")).toHaveText("Pause");
   await page.mouse.click(680, 350);
   await expect(gold).toHaveText("120");
+});
+
+test("the menu shows four battles and needs a choice", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#load")).toBeHidden();
+  await expect(page.locator("#battles strong")).toHaveText([
+    "Golden Ford",
+    "Armored Convoy",
+    "Daily Battle",
+    "Quick Play",
+  ]);
+  await expect(page.locator("#battles :checked")).toHaveCount(0);
+  await expect(page.locator("#begin")).toBeDisabled();
+  await expect(page.locator("#options")).toContainText(
+    "Share anonymous game stats (only available in Quick Play mode)",
+  );
+  const graphics = (await page.locator("#graphics").boundingBox())!,
+    difficulty = (await page.locator("#difficulty").boundingBox())!;
+  expect(difficulty.y).toBe(graphics.y);
+  const begin = (await page.locator("#begin").boundingBox())!,
+    watch = (await page.locator("#watch").boundingBox())!;
+  expect(watch.y).toBe(begin.y);
+  expect(watch.height).toBe(begin.height);
+  await page.screenshot({ path: "test-results/menu.png" });
+  // The cards also work with the keyboard.
+  await page.locator("#battles input").first().focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#encounter")).toHaveValue("convoy");
+  await expect(page.locator("#begin")).toBeEnabled();
+});
+test("a finished battle leaves nothing over the combat preview", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.click("[data-battle=quick]");
+  await page.click("#begin");
+  await page.click("#call");
+  await expect(page.locator("#share")).toBeVisible({ timeout: 50000 });
+  await page.click("#retry");
+  await page.waitForTimeout(300);
+  await expect(page.locator("#shade")).toBeHidden();
+  await page.click("#watch");
+  await expect(page.locator("#exitPreview")).toBeVisible();
+  await expect(page.locator("#moment")).toContainText("Volley");
+  await expect(page.locator("#shade")).toBeHidden();
+  await expect(page.locator("#welcome")).toBeHidden();
+  await page.click("#exitPreview");
+  await expect(page.locator("#welcome")).toBeVisible();
+  await expect(page.locator("#shade")).toBeHidden();
+  await expect(page.locator("#encounter")).toHaveValue("quick");
 });

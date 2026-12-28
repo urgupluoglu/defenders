@@ -610,7 +610,7 @@ export function paintBattle(
                 : 1.16,
         at(u).lane - 2.5,
       );
-      if (!preview && (u.hp < u.max || isEnemy(u.id) || u.k === selected)) {
+      if ((u.hp < u.max || isEnemy(u.id) || u.k === selected) && u.hp) {
         ctx.fillStyle = "#182a2c";
         ctx.fillRect(a.x - 16, a.y - 4, 32, 6);
         ctx.fillStyle = isEnemy(u.id) ? "#fb7950" : "#85f0b0";
@@ -635,7 +635,7 @@ export function paintBattle(
         ctx.restore();
       }
       // One gold chevron per upgrade, above the health bar.
-      const rank = preview ? 0 : (u.rank ?? 0);
+      const rank = u.rank ?? 0;
       for (let i = 0; i < rank; i++) {
         const y = a.y - 14 - i * 7;
         for (const [color, width] of [
@@ -648,27 +648,33 @@ export function paintBattle(
       }
       const above = a.y - 10 - (rank ? 6 + rank * 7 : 0);
       const broke = game.time - (u.broke ?? -1000) < slam.stagger;
-      let status = preview
-        ? ""
-        : broke
-          ? "Slam broken! +50% damage"
-          : u.id === UnitId.Warlord && u.cast
-            ? "Slam! Stun, Freeze or Charge"
-            : u.stop > game.time
-              ? "✹ Stun"
-              : u.slow > game.time
-                ? "❄ Slow"
-                : u.guard > game.time
-                  ? "◈ Guard"
-                  : u.cast
-                    ? "+ Heal"
-                    : game.time - u.healed < 14
-                      ? "+ HP"
-                      : game.time - u.flash < 22
-                        ? powers[u.id]
-                        : !isEnemy(u.id) && game.time >= u.cd
-                          ? "✦"
-                          : "";
+      let status = broke
+        ? "Slam broken! +50% damage"
+        : u.id === UnitId.Warlord && u.cast
+          ? "Slam! Stun, Freeze or Charge"
+          : u.stop > game.time
+            ? "✹ Stun"
+            : u.slow > game.time
+              ? "❄ Slow"
+              : u.guard > game.time
+                ? "◈ Guard"
+                : u.cast
+                  ? "+ Heal"
+                  : game.time - u.healed < 14
+                    ? "+ HP"
+                    : game.time - u.flash < 22
+                      ? powers[u.id]
+                      : !isEnemy(u.id) && game.time >= u.cd
+                        ? "✦"
+                        : "";
+      // The preview only names what its captions are about.
+      if (
+        preview &&
+        !broke &&
+        !(u.id === UnitId.Warlord && u.cast) &&
+        status !== powers[u.id]
+      )
+        status = "";
       if (status) {
         const shout =
           (u.id === UnitId.Archer || u.id === UnitId.Attila) &&

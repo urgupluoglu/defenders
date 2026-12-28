@@ -1,4 +1,4 @@
-# Attila’s Army · v1.4
+# Attila’s Army · v1.5
 
 [Play Attila’s Army](https://defenders-attilas-army.pages.dev/)
 
@@ -16,6 +16,8 @@ Both encounters run at **1.30×** across six waves. A typical run takes about fo
 Pick a defender and an open tile. Gold comes from kills and regular income. You can undo your latest placement within three seconds for a full refund if the defender is still alive. Select a defender to see its range, activate its ability or sell it for half price.
 
 **Attila** is free and fights once at a time. Defenders beside him, including neighbouring lanes, attack 15% faster. **Charge** deals 60 damage and pushes back enemies up to three cells ahead. Move him to any free tile every 15 seconds, or freely while planning. If he falls, he can return after 45 seconds.
+
+After a battle, **Challenge a friend** copies a message with a link. Your friend plays the same battle at the same difficulty and compares results. The link needs no account or server storage.
 
 Each dragon gate protects its lane once. Before the Orc Warlord arrives, combat pauses for 10 seconds. Reinforce the highlighted lane with magic or choose **Start boss now**. Watch the Warlord’s health above the field.
 
@@ -38,6 +40,8 @@ Use Node 22.14 and npm. Run `npm ci`, then `npx playwright install chromium` on 
 React renders the menu, deck, HUD markup and feedback dialog. The TypeScript controller updates combat HUD elements directly. Babylon.js renders the battlefield. Live battles run at 36 simulation ticks per second. The authored wave schedule and combat preview use 30 ticks per second. COMBAT_PACE sets the movement and attack rate independently of the wave number. See [measurements and replays](BASELINE.md).
 
 Battles are deterministic. `src/replay.ts` turns a battle into a recording of its settings and player actions and plays it back. Every recording stores `RULES` from `src/config.ts`. Change that value with any edit that affects combat, so old recordings are refused rather than replayed incorrectly. Best scores use separate keys for each rules generation.
+
+A challenge link (`src/challenge.ts`) stores a finished recording after `#battle=`, so browsers do not send it to the server. The receiving game replays the moves to calculate the score instead of trusting a number in the link. A changed `RULES` value makes older links show an explanation instead.
 
 Run `node tools/balance.mjs 0.15 0.2` to compare four formations with and without Attila at the given aura strengths. Run `node tools/attila-viewer.mjs` to rebuild the hero design viewer in design/.
 

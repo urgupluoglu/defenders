@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.5 · Beat My Battle
+
+- **Challenge a friend.** Finish a battle and copy a link with your score to beat.
+- **Same battle, same difficulty.** Your friend plays for a better score and sees both results side by side.
+- **Challenge back** with one click.
+- Phones show the challenge and can pass its link on to a computer.
+
 ## v1.4 · The Rise of Attila
 
 - **Attila, the Wolf King** joins for free. Move him across the field, speed up defenders beside him by 15% and Charge through a lane. If he falls, he returns after 45 seconds.

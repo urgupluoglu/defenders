@@ -1,7 +1,66 @@
 import { TICKS_PER_SECOND as Hz } from "./config";
 import { createRoot } from "react-dom/client";
 import { roles, UnitId } from "./config";
+import { names } from "./encounters";
+import { beats } from "./challenge";
 import type { Battle } from "./types";
+
+const clock = (ticks: number) => {
+  const seconds = Math.floor(ticks / Hz);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+};
+const points = (g: Battle) => g.score.toLocaleString("en");
+export function Outcome({ game: g }: { game: Battle }) {
+  return (
+    <p>
+      <b>{points(g)} points</b>
+      <br />
+      {names[g.mode]} · {g.level} · {g.end}
+      <br />
+      {6 - g.spent.size} of 6 gates left · {clock(g.time)}
+    </p>
+  );
+}
+export function verdict(you: Battle, friend: Battle) {
+  const result = beats(you, friend);
+  return result > 0
+    ? "You beat the challenge!"
+    : result < 0
+      ? "Your friend still leads"
+      : "A perfect tie";
+}
+function Duel({ you, friend }: { you: Battle; friend: Battle }) {
+  const rows: [string, (g: Battle) => string | number][] = [
+    ["Score", points],
+    [
+      "Village",
+      (g) => (g.end === "Village defended" ? "Defended" : "Breached"),
+    ],
+    ["Gates left", (g) => 6 - g.spent.size],
+    ["Kills", (g) => g.kills],
+    ["Time", (g) => clock(g.time)],
+  ];
+  return (
+    <table id="duel">
+      <thead>
+        <tr>
+          <th />
+          <th>You</th>
+          <th>Friend</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([label, value]) => (
+          <tr key={label}>
+            <th scope="row">{label}</th>
+            <td>{value(you)}</td>
+            <td>{value(friend)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 
 export function defeatTip(g: Battle) {
   if (!g.breach) return "";
@@ -44,7 +103,7 @@ export function defeatTip(g: Battle) {
             " as soon as its gate falls. Place a melee defender ahead of an Archer.";
   }
 }
-function Report({ game: g }: { game: Battle }) {
+function Report({ game: g, friend }: { game: Battle; friend?: Battle }) {
   const event = g.breach ?? g.firstGate;
   const seconds = event ? Math.floor(event.tick / Hz) : 0;
   const total = g.lanes.reduce(
@@ -56,7 +115,7 @@ function Report({ game: g }: { game: Battle }) {
     }),
     { kills: 0, damage: 0, healing: 0, blocked: 0 },
   );
-  return (
+  const lanes = (
     <>
       <table>
         <caption>Battle report</caption>
@@ -115,8 +174,19 @@ function Report({ game: g }: { game: Battle }) {
       </div>
     </>
   );
+  if (!friend || !g.end) return lanes;
+  return (
+    <>
+      <Duel you={g} friend={friend} />
+      <details>
+        <summary>Your battle report</summary>
+        {lanes}
+      </details>
+    </>
+  );
 }
 export function mountReport(element: HTMLElement) {
   const root = createRoot(element);
-  return (game: Battle) => root.render(<Report game={game} />);
+  return (game: Battle, friend?: Battle) =>
+    root.render(<Report game={game} friend={friend} />);
 }

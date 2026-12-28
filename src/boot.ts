@@ -1,5 +1,6 @@
 import { loadOpening } from "./models";
 import { report } from "./reporting";
+import { rival } from "./rival";
 export function controls() {
   return {
     encounter: document.querySelector<HTMLSelectElement>("#encounter")!,
@@ -51,12 +52,26 @@ export function controls() {
     deviceMessage: document.querySelector<HTMLElement>("#deviceMessage")!,
     copyLink: document.querySelector<HTMLButtonElement>("#copyLink")!,
     copyStatus: document.querySelector<HTMLElement>("#copyStatus")!,
+    share: document.querySelector<HTMLButtonElement>("#share")!,
+    shareStatus: document.querySelector<HTMLElement>("#shareStatus")!,
+    shareText: document.querySelector<HTMLTextAreaElement>("#shareText")!,
   };
 }
 export async function boot() {
   const { portable, deviceMessage, copyLink, copyStatus } = controls();
-  const gameURL = "https://defenders-attilas-army.pages.dev/";
+  const challenged = !!rival.invitation.battle;
+  const gameURL = challenged
+    ? location.href
+    : "https://defenders-attilas-army.pages.dev/";
+  // Phones can pass the link on to a computer through any installed app.
+  const pass = challenged && !!navigator.share;
+  if (pass) copyLink.textContent = "Send to my computer";
+  else if (challenged) copyLink.textContent = "Copy challenge link";
   copyLink.onclick = async () => {
+    if (pass)
+      return navigator
+        .share({ title: "Attila’s Army challenge", url: gameURL })
+        .catch(() => {});
     try {
       await navigator.clipboard.writeText(gameURL);
       copyStatus.textContent = "Game link copied.";
@@ -69,7 +84,12 @@ export async function boot() {
     if (text) deviceMessage.textContent = text;
   }
 
-  if (innerWidth < 740 || innerHeight < 480) return fallback();
+  if (innerWidth < 740 || innerHeight < 480)
+    return fallback(
+      challenged
+        ? "Open this link on a computer or landscape tablet to answer the challenge."
+        : undefined,
+    );
   if (
     !window.DecompressionStream ||
     !document.createElement("canvas").getContext("webgl2")

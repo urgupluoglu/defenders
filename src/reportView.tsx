@@ -1,7 +1,7 @@
 import { TICKS_PER_SECOND as Hz } from "./config";
 import { createRoot } from "react-dom/client";
 import { roles, UnitId } from "./config";
-import { names } from "./encounters";
+import { titleOf } from "./daily";
 import { beats } from "./challenge";
 import type { Battle } from "./types";
 
@@ -15,7 +15,7 @@ export function Outcome({ game: g }: { game: Battle }) {
     <p>
       <b>{points(g)} points</b>
       <br />
-      {names[g.mode]} · {g.level} · {g.end}
+      {titleOf(g)} · {g.end}
       <br />
       {6 - g.spent.size} of 6 gates left · {clock(g.time)}
     </p>

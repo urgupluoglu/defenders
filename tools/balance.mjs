@@ -25,14 +25,16 @@ if (isMainThread) {
   const code = buildSync({
     stdin: {
       contents:
-        'export * from "./src/battle"; export * from "./src/config"; export * from "./src/encounters";',
+        'export * from "./src/battle"; export * from "./src/config"; export * from "./src/encounters"; export * from "./src/daily";',
       resolveDir: ".",
     },
     bundle: true,
     write: false,
     format: "esm",
   }).outputFiles[0].text;
-  const auras = process.argv.slice(2).map(Number);
+  // "daily" plays the next 36 Daily Battles instead of the regular ones.
+  const daily = process.argv[2] === "daily";
+  const auras = daily ? [] : process.argv.slice(2).map(Number);
   const rows = (
     await Promise.all(
       Object.keys(formations).map(
@@ -42,6 +44,7 @@ if (isMainThread) {
               workerData: {
                 code,
                 formation,
+                daily,
                 auras: auras.length ? auras : [0.15],
               },
             });
@@ -50,6 +53,17 @@ if (isMainThread) {
       ),
     )
   ).flat();
+  if (daily) {
+    const days = {};
+    for (const { day, battle, wins, best } of rows) {
+      const d = (days[day] ??= { battle, wins: 0, best: 0 });
+      d.wins += wins;
+      d.best = Math.max(d.best, best);
+    }
+    console.log("Wins out of 48 per day");
+    console.table(days);
+    process.exit();
+  }
   console.table(rows);
   const total = {};
   for (const { formation, mode, difficulty, ...results } of rows) {
@@ -62,15 +76,17 @@ if (isMainThread) {
   console.log("Wins out of", (rows.length / 9) * 12, "per battle");
   console.table(total);
 } else {
-  const { code, formation, auras } = workerData;
-  const { battle, stats, hero, isEnemy, terrain } = await import(
+  const { code, formation, auras, daily } = workerData;
+  const { battle, stats, hero, isEnemy, dailyOf, today } = await import(
     "data:text/javascript," + encodeURIComponent(code)
   );
   const rows = [];
-  function play(mode, level, style, skills, upgrades, offset, window) {
-    const g = battle(level, mode);
+  function play(mode, level, style, skills, upgrades, offset, window, special) {
+    const g = battle(level, mode, undefined, special);
     g.call();
-    const order = formations[formation];
+    const order = formations[formation].filter(
+      (id) => !special?.missing.includes(id),
+    );
     let bought = offset;
     const threat = (lane) => {
       let hp = 0;
@@ -143,6 +159,37 @@ if (isMainThread) {
       g.tick();
     }
     return g;
+  }
+  if (daily) {
+    for (let day = today(); day < today() + 36; day++) {
+      const special = dailyOf(day);
+      let wins = 0,
+        best = 0;
+      for (const upgrades of [false, true])
+        for (let offset = 0; offset < 2; offset++)
+          for (const window of [15, 25, 35]) {
+            const g = play(
+              special.mode,
+              "Normal",
+              "active",
+              true,
+              upgrades,
+              offset,
+              window,
+              special,
+            );
+            wins += g.end === "Village defended";
+            best = Math.max(best, g.score);
+          }
+      rows.push({
+        day,
+        battle: special.mode + " · " + special.twist.name,
+        wins,
+        best,
+      });
+    }
+    parentPort.postMessage(rows);
+    process.exit();
   }
   for (const mode of ["quick", "convoy", "ford"])
     for (const level of ["Easy", "Normal", "Hard"]) {

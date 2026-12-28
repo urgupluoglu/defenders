@@ -1,4 +1,4 @@
-# Attila’s Army · v1.6
+# Attila’s Army · v1.7
 
 [Play Attila’s Army](https://defenders-attilas-army.pages.dev/)
 
@@ -12,6 +12,7 @@ Both encounters run at **1.30×** across six waves. A typical run takes about fo
 
 - **Quick Play** — Start with Archers in lanes 2 and 4 and a Swordsman in lane 6.
 - **Armored Convoy** — Start with Clubmen in lanes 1, 3 and 5, then support them with magic.
+- **Daily Battle** — One battle a day, the same for everyone, with a twist and shuffled lanes. Defend with any gate left for bronze, four for silver, all six for gold.
 - **Golden Ford** — Strike enemies while they wade through the river and use the four hills, which add 25% damage and healing.
 
 Pick a defender and an open tile. Gold comes from kills and regular income. You can undo your latest placement within three seconds for a full refund if the defender is still alive. Select a defender to see its range, activate its ability, upgrade it, move it or sell it for half of what you spent. Each of two upgrades adds 50% health, damage and healing. Moving is instant while planning and has a 12-second cooldown in combat. A running defender neither fights nor takes damage.
@@ -71,3 +72,7 @@ Scores stay in the browser. The optional statistics checkbox sends difficulty, o
 Run `node tools/compare.mjs comparison.png battlefield.jpg` to capture a fixed six-unit scene at tick 300 with the comparison camera, and the opening battlefield at the normal camera angle. The script checks tile centers at three viewport sizes. Empty lists mean that every center hit the intended tile and the input canvas. Run `node tools/portraits.mjs` to regenerate all 16 unit portraits from the game models after a bake. Run `node tools/social.mjs` to regenerate the sharing image. These tools use local Vite servers and Playwright.
 
 On the Phase 9 desktop setup, the Phase 10 development sample reached placement in 1.96 s at 2.81 MB transferred. Opening, crowd and Warlord p95 frame times were 18.4, 19.4 and 18.1 ms. The 60-second synthetic 90-unit run recorded 3599 frames, 20.7 ms p95 and 193 median draws, compared with 20.3 ms and 183 draws in Phase 9 Auto. This sample predates final projectile, scenery and portrait tweaks. Verify class recognition without labels, foot contact during slowed movement, crowded effect readability and physical tablet interaction with playtesters.
+
+## Daily Battle
+
+`src/daily.ts` derives the battle from the UTC date alone, so there is no server and no player data. Results and streaks stay in the browser. Changing twists, their order or the shuffle changes every day, including shared ones: raise `RULES` when you do. `node tools/balance.mjs daily` plays the next 36 days.

@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.7 · Daily Battle
+
+- **One battle a day, the same for everyone.** It changes at midnight UTC.
+- **Six twists**, from Forced March to Short-Handed, on three battlefields with shuffled lanes.
+- Earn a **bronze, silver or gold medal** and keep your **streak** going. Play as often as you like, your best score counts.
+- **Share your result** as a short summary with a link that lets friends play the same battle against your score.
+
 ## v1.6 · Tactical Warfare
 
 - **Upgrade defenders** twice. Each rank adds 50% health, damage and healing.

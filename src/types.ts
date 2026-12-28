@@ -102,6 +102,8 @@ export interface Battle {
   upgrade(u?: Unit): boolean;
   move(u: Unit | undefined, k: number): boolean;
   mode: import("./encounters").Encounter;
+  // Set in the Daily Battle.
+  daily?: import("./daily").Daily;
   schedule: typeof import("./config").schedule;
   lanes: LaneStats[];
   firstGate?: { lane: number; enemy: number; tick: number };

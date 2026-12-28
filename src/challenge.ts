@@ -1,3 +1,4 @@
+import { dailyOf } from "./daily";
 import { PLAYABLE } from "./config";
 import { replay, recordingOf, type Recording } from "./replay";
 import type { Action, Battle, Difficulty } from "./types";
@@ -20,6 +21,8 @@ const names = [
   "move",
 ] as const;
 const cells = 60;
+// Follows the nine combinations of mode and difficulty.
+const DAILY = 9;
 
 export function encode(r: Recording) {
   const bytes = [FORMAT, ...r.rules.split(".").map(Number)];
@@ -27,7 +30,10 @@ export function encode(r: Recording) {
     for (; n > 127; n >>>= 7) bytes.push((n & 127) | 128);
     bytes.push(n);
   };
-  bytes.push(modes.indexOf(r.mode) * 3 + levels.indexOf(r.level));
+  if (r.day) {
+    bytes.push(DAILY);
+    number(r.day);
+  } else bytes.push(modes.indexOf(r.mode) * 3 + levels.indexOf(r.level));
   number(r.steps);
   let last = 0;
   for (const [step, name, a, b] of r.actions) {
@@ -66,7 +72,8 @@ export function decode(text: string): Recording {
   };
   if (byte() !== FORMAT) throw Error("Unknown link format");
   const rules = [byte(), byte(), byte()].join(".");
-  const setting = byte(9),
+  const setting = byte(DAILY + 1),
+    day = setting === DAILY ? number() : undefined,
     steps = number();
   if (steps > MAX_STEPS) throw Error("Battle is too long");
   const actions: Action[] = [];
@@ -84,8 +91,9 @@ export function decode(text: string): Recording {
   }
   return {
     rules,
-    mode: modes[Math.floor(setting / 3)],
-    level: levels[setting % 3],
+    mode: day ? dailyOf(day).mode : modes[Math.floor(setting / 3)],
+    level: day ? "Normal" : levels[setting % 3],
+    ...(day && { day }),
     steps,
     actions,
   };

@@ -1,4 +1,4 @@
-# Attila’s Army · v1.5
+# Attila’s Army · v1.6
 
 [Play Attila’s Army](https://defenders-attilas-army.pages.dev/)
 
@@ -12,8 +12,9 @@ Both encounters run at **1.30×** across six waves. A typical run takes about fo
 
 - **Quick Play** — Start with Archers in lanes 2 and 4 and a Swordsman in lane 6.
 - **Armored Convoy** — Start with Clubmen in lanes 1, 3 and 5, then support them with magic.
+- **Golden Ford** — Strike enemies while they wade through the river and use the four hills, which add 25% damage and healing.
 
-Pick a defender and an open tile. Gold comes from kills and regular income. You can undo your latest placement within three seconds for a full refund if the defender is still alive. Select a defender to see its range, activate its ability or sell it for half price.
+Pick a defender and an open tile. Gold comes from kills and regular income. You can undo your latest placement within three seconds for a full refund if the defender is still alive. Select a defender to see its range, activate its ability, upgrade it, move it or sell it for half of what you spent. Each of two upgrades adds 50% health, damage and healing. Moving is instant while planning and has a 12-second cooldown in combat. A running defender neither fights nor takes damage.
 
 **Attila** is free and fights once at a time. Defenders beside him, including neighbouring lanes, attack 15% faster. **Charge** deals 60 damage and pushes back enemies up to three cells ahead. Move him to any free tile every 15 seconds, or freely while planning. If he falls, he can return after 45 seconds.
 
@@ -39,7 +40,7 @@ Use Node 22.14 and npm. Run `npm ci`, then `npx playwright install chromium` on 
 
 React renders the menu, deck, HUD markup and feedback dialog. The TypeScript controller updates combat HUD elements directly. Babylon.js renders the battlefield. Live battles run at 36 simulation ticks per second. The authored wave schedule and combat preview use 30 ticks per second. COMBAT_PACE sets the movement and attack rate independently of the wave number. See [measurements and replays](BASELINE.md).
 
-Battles are deterministic. `src/replay.ts` turns a battle into a recording of its settings and player actions and plays it back. Every recording stores `RULES` from `src/config.ts`. Change that value with any edit that affects combat, so old recordings are refused rather than replayed incorrectly. Best scores use separate keys for each rules generation.
+Battles are deterministic. `src/replay.ts` turns a battle into a recording of its settings and player actions and plays it back. Every recording stores `RULES` from `src/config.ts`. Change that value with any edit that affects combat. Keep an older version in `PLAYABLE` only while its battles still play out identically, otherwise its recordings must be refused. Rules 1.4.0 differ only in lacking upgrades and moving. A real shared battle in the tests guards this. Best scores use a separate key for each battle.
 
 A challenge link (`src/challenge.ts`) stores a finished recording after `#battle=`, so browsers do not send it to the server. The receiving game replays the moves to calculate the score instead of trusting a number in the link. A changed `RULES` value makes older links show an explanation instead.
 

@@ -1,7 +1,67 @@
 import { schedule, starts } from "./config";
 import type { Battle } from "./types";
-export type Encounter = "quick" | "convoy";
-export const names = { quick: "Quick Play", convoy: "Armored Convoy" };
+export type Encounter = "quick" | "convoy" | "ford";
+export const names = {
+  quick: "Quick Play",
+  convoy: "Armored Convoy",
+  ford: "Golden Ford",
+};
+// Texts that differ between battles.
+export const guides: Record<
+  Encounter,
+  {
+    brief: string;
+    lanes: string;
+    opening: string;
+    hint: string;
+    waves: string[];
+  }
+> = {
+  quick: {
+    brief:
+      "Defend six lanes. Each dragon gate stops one breach. Defeat the Orc Warlord and clear the field. You get 10 seconds to plan before the boss.",
+    lanes: "2, 4 and 6",
+    opening: "8 goblins · Lanes 2, 4, 6",
+    hint: "Try Archers in lanes 2 and 4, then a Swordsman in lane 6.",
+    waves: [
+      "Goblins",
+      "Orc reinforcements",
+      "Enemy archers",
+      "Troll shamans",
+      "Trolls",
+    ],
+  },
+  convoy: {
+    brief:
+      "Hold lanes 1, 3 and 5 first. Clubmen crush armor. Use magic against packed escorts and prepare lane 4 for the Warlord.",
+    lanes: "1, 3 and 5",
+    opening: "Armor · Lanes 1, 3, 5",
+    hint: "Try Clubmen in lanes 1, 3 and 5.",
+    waves: ["Vanguard", "Convoy", "Flankers", "Shamans", "Trolls"],
+  },
+  ford: {
+    brief:
+      "Enemies wade slowly through the river, so strike them there. Defenders on the four stone hills deal 25% more damage. Attacks switch sides, so be ready to move.",
+    lanes: "3 and 4",
+    opening: "Center attack · Lanes 3, 4",
+    hint: "Put an Archer on the hill in lane 4. Hills add 25% damage.",
+    waves: [
+      "Center attack",
+      "Flank attack",
+      "Shifting assault",
+      "Troll escorts",
+      "Troll rush",
+    ],
+  },
+};
+// Cells that change the battle. Nobody can be placed in water, and enemies wade
+// through it slowly. Defenders on high ground hit and heal harder.
+export const terrain: Record<Encounter, { water: number[]; hills: number[] }> =
+  {
+    quick: { water: [], hills: [] },
+    convoy: { water: [], hills: [] },
+    ford: { water: [6, 16, 26, 36, 46, 56], hills: [13, 25, 32, 44] },
+  };
 // Each entry is [arrival in seconds, zero-based lane, enemy ID].
 export const convoy: typeof schedule = [
   [0, 0, 8],
@@ -66,6 +126,38 @@ export const convoy: typeof schedule = [
   [245, 3, 12],
   [249, 3, 10],
 ];
+// Fast crowds that bunch up in the river, then heavy pushes on the flanks.
+export const ford: typeof schedule = [];
+function crossing(wave: number, ids: number[], lanes: string) {
+  const from = starts[wave],
+    span = starts[wave + 1] - from;
+  ids.forEach((id, i) =>
+    ford.push([
+      from + Math.floor((i * span) / ids.length),
+      Number(lanes[i]) - 1,
+      id,
+    ]),
+  );
+}
+crossing(0, [8, 8, 8, 8, 8, 9, 8, 8, 9], "343434343");
+crossing(1, [8, 8, 11, 9, 8, 8, 11, 9, 10, 8, 8, 9, 10], "1616252516342");
+crossing(
+  2,
+  [8, 8, 9, 11, 8, 8, 10, 9, 11, 8, 8, 12, 9, 10, 8, 8, 11, 9],
+  "225533116644225561",
+);
+crossing(
+  3,
+  [13, 8, 8, 9, 12, 10, 8, 8, 11, 9, 13, 8, 8, 10, 12, 9, 8, 8, 11, 10],
+  "11166644331666111534",
+);
+crossing(4, [13, 9, 9, 13, 8, 8, 8, 10, 10, 8, 8, 8, 9, 9], "25225534162516");
+ford.push([240, 3, 14], [240, 1, 10], [240, 5, 10], [246, 3, 12]);
+export const plans: Record<Encounter, typeof schedule> = {
+  quick: schedule,
+  convoy,
+  ford,
+};
 // What arrives in a wave: strongest first, with one-based lanes.
 export function waveIntel(plan: typeof schedule, wave: number) {
   const found = new Map<
@@ -85,7 +177,9 @@ export function waveIntel(plan: typeof schedule, wave: number) {
 }
 export function scoreKey(game: Battle) {
   return (
-    (game.mode === "quick" ? "briar-v7-" : "briar-convoy-v2-") + game.level
+    { quick: "briar-v7-", convoy: "briar-convoy-v2-", ford: "briar-ford-v1-" }[
+      game.mode
+    ] + game.level
   );
 }
 export function saveBest(

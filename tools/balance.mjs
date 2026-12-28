@@ -14,18 +14,18 @@ const formations = {
   Magic: [4, 5, 4, 0, 4, 7],
   Balanced: [3, 0, 4, 2, 3, 6, 5],
 };
-// [Attila, whether defenders use their abilities]
+// [Attila, whether defenders use their abilities, whether gold also buys upgrades]
 const styles = [
   ["none", false],
-  ["none", true],
-  ["passive", true],
   ["active", false],
   ["active", true],
+  ["active", true, true],
 ];
 if (isMainThread) {
   const code = buildSync({
     stdin: {
-      contents: 'export * from "./src/battle"; export * from "./src/config";',
+      contents:
+        'export * from "./src/battle"; export * from "./src/config"; export * from "./src/encounters";',
       resolveDir: ".",
     },
     bundle: true,
@@ -52,20 +52,22 @@ if (isMainThread) {
   ).flat();
   console.table(rows);
   const total = {};
-  for (const { formation, mode, level, ...results } of rows)
+  for (const { formation, mode, difficulty, ...results } of rows) {
+    const level = mode + " " + difficulty;
     for (const [style, text] of Object.entries(results)) {
       total[level] ??= {};
       total[level][style] = (total[level][style] ?? 0) + parseInt(text);
     }
-  console.log("Wins out of", (rows.length / 3) * 12, "per difficulty");
+  }
+  console.log("Wins out of", (rows.length / 9) * 12, "per battle");
   console.table(total);
 } else {
   const { code, formation, auras } = workerData;
-  const { battle, stats, hero, isEnemy } = await import(
+  const { battle, stats, hero, isEnemy, terrain } = await import(
     "data:text/javascript," + encodeURIComponent(code)
   );
   const rows = [];
-  function play(mode, level, style, skills, offset, window) {
+  function play(mode, level, style, skills, upgrades, offset, window) {
     const g = battle(level, mode);
     g.call();
     const order = formations[formation];
@@ -93,6 +95,14 @@ if (isMainThread) {
     for (let i = 0; i < 15000 && !g.end; i++) {
       if (g.bossBreak && i % 40 === 0) g.call();
       if (i % 12 === 0) {
+        // Every third purchase strengthens the most threatened lane instead.
+        if (upgrades && bought % 3 === 2) {
+          const lane = lanes()[0];
+          const pick = g.units
+            .filter((u) => u.id < 8 && u.hp > 0 && u.lane === lane)
+            .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0))[0];
+          if (!pick || (pick.rank ?? 0) > 1 || g.upgrade(pick)) bought++;
+        }
         const id = order[bought % order.length];
         if (g.gold >= stats[id][1]) {
           const cells = [0, 1, 2, 6].includes(id) ? [4, 5, 3, 6] : [1, 2, 0, 3];
@@ -134,10 +144,10 @@ if (isMainThread) {
     }
     return g;
   }
-  for (const mode of ["quick", "convoy"])
+  for (const mode of ["quick", "convoy", "ford"])
     for (const level of ["Easy", "Normal", "Hard"]) {
-      const row = { formation, mode, level };
-      for (const [style, skills] of styles)
+      const row = { formation, mode, difficulty: level };
+      for (const [style, skills, upgrades] of styles)
         for (const aura of style === "none" ? [0] : auras) {
           hero.aura = aura;
           let wins = 0,
@@ -145,7 +155,15 @@ if (isMainThread) {
             n = 0;
           for (let offset = 0; offset < 4; offset++)
             for (const window of [15, 25, 35]) {
-              const g = play(mode, level, style, skills, offset, window);
+              const g = play(
+                mode,
+                level,
+                style,
+                skills,
+                upgrades,
+                offset,
+                window,
+              );
               n++;
               wins += g.end === "Village defended";
               score += g.score;
@@ -153,7 +171,8 @@ if (isMainThread) {
           row[
             style +
               (aura && auras.length > 1 ? " " + aura * 100 + "%" : "") +
-              (skills ? " + skills" : "")
+              (skills ? " + skills" : "") +
+              (upgrades ? " + upgrades" : "")
           ] = `${wins}/${n} · ${Math.round(score / n)}`;
         }
       rows.push(row);

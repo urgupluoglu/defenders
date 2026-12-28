@@ -91,3 +91,22 @@ test("phones show the challenge and pass on its link", async ({ page }) => {
   await expect(page.locator("body")).toHaveAttribute("data-shared", page.url());
   await page.screenshot({ path: "test-results/challenge-phone.png" });
 });
+
+test("an older challenge is played with the tools of its time", async ({
+  page,
+}) => {
+  const g = battle("Normal", "quick", "1.4.0");
+  g.call();
+  while (!g.end) g.tick();
+  await page.goto("/#battle=" + encode(recordingOf(g)));
+  await expect(page.locator("#load")).toBeHidden();
+  await expect(page.locator("#invitation")).toContainText("before upgrades");
+  await page.click("#begin");
+  await page.click("#cards button:first-child");
+  await page.mouse.click(600, 350);
+  await expect(page.locator("#gold")).toHaveText("240");
+  await page.mouse.click(600, 350);
+  await expect(page.locator("#sell")).toBeVisible();
+  await expect(page.locator("#upgrade")).toBeHidden();
+  await expect(page.locator("#move")).toBeHidden();
+});

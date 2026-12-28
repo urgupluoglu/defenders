@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { COMBAT_PACE, roles, stats } from "./config";
 import { boot } from "./boot";
 import { rival } from "./rival";
+import { guides, names, type Encounter } from "./encounters";
 import { Outcome } from "./reportView";
 import "./style.css";
 function App() {
@@ -66,8 +67,12 @@ function App() {
         <section id="tips">
           <small id="label">Protect the marked lanes</small>
           <span id="msg">Choose a defender, then tap a cell.</span>{" "}
-          <button id="ability" hidden></button>
-          <button id="sell" hidden></button>
+          <div id="orders">
+            <button id="ability" hidden></button>
+            <button id="upgrade" hidden></button>
+            <button id="move" hidden></button>
+            <button id="sell" hidden></button>
+          </div>
         </section>
         <button
           id="undo"
@@ -88,7 +93,7 @@ function App() {
       <div id="shade" hidden>
         <section>
           <small>
-            Defenders · Attila’s Army · <span className="version">v1.5</span>
+            Defenders · Attila’s Army · <span className="version">v1.6</span>
           </small>
           <b id="result"></b>
           <p id="summary"></p>
@@ -143,18 +148,23 @@ createRoot(document.getElementById("root")!).render(<App />);
 
 function Menu() {
   const [{ battle, problem }, setInvitation] = useState(rival.invitation);
-  const [mode, setMode] = useState<string>(battle?.mode ?? "quick");
+  const [mode, setMode] = useState<Encounter>(battle?.mode ?? "quick");
   return (
     <div id="welcome" hidden>
       <section>
         <small>
-          Defenders · Quick demo · <span className="version">v1.5</span>
+          Defenders · Quick demo · <span className="version">v1.6</span>
         </small>
         <b>Attila’s Army</b>
         {battle && (
           <div id="invitation">
             <strong>A friend challenged you</strong>
             <Outcome game={battle} />
+            {!battle.tactics && (
+              <p>
+                From before upgrades and moving. You both play without them.
+              </p>
+            )}
             <button
               id="decline"
               onClick={() => {
@@ -177,17 +187,16 @@ function Menu() {
             id="encounter"
             disabled={!!battle}
             value={mode}
-            onChange={(e) => setMode(e.target.value)}
+            onChange={(e) => setMode(e.target.value as Encounter)}
           >
-            <option value="quick">Quick Play</option>
-            <option value="convoy">Armored Convoy</option>
+            {Object.entries(names).map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
           </select>
         </label>
-        <p id="briefing">
-          {mode === "quick"
-            ? "Defend six lanes. Each dragon gate stops one breach. Defeat the Orc Warlord and clear the field. You get 10 seconds to plan before the boss."
-            : "Hold lanes 1, 3 and 5 first. Clubmen crush armor. Use magic against packed escorts and prepare lane 4 for the Warlord."}
-        </p>
+        <p id="briefing">{guides[mode].brief}</p>
         <label>
           Graphics{" "}
           <select id="graphics">
@@ -221,12 +230,12 @@ function Menu() {
         <label>
           <input
             id="consent"
-            disabled={mode === "convoy"}
+            disabled={mode !== "quick"}
             type="checkbox"
             autoComplete="off"
           />{" "}
-          {mode === "convoy"
-            ? "Convoy stats stay on this device"
+          {mode !== "quick"
+            ? "Stats are only collected in Quick Play"
             : "Share anonymous game stats"}
         </label>
         <button id="begin">

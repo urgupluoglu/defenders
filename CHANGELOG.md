@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.6 · Tactical Warfare
+
+- **Upgrade defenders** twice. Each rank adds 50% health, damage and healing.
+- **Move defenders** to any free cell, instantly while planning and every 12 seconds in combat.
+- **Golden Ford**, a new autumn battlefield. A river slows enemies and four hills strengthen your defenders.
+- Challenges shared from v1.4 and v1.5 still work. They are played without upgrades and moving, so the comparison stays fair.
+- **Volley** now pierces every enemy in the lane. Volley and Attila’s Charge play in slow motion with bolder effects.
+- Placing several defenders is quicker: the portrait stays selected, and small mouse slips or double clicks no longer get in the way. Escape or right-click stops placing.
+- Fixed a rare loading failure that left the battlefield invisible.
+- Links cut off by a messaging app are now always recognized.
+
 ## v1.5 · Beat My Battle
 
 - **Challenge a friend.** Finish a battle and copy a link with your score to beat.

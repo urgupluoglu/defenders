@@ -1,4 +1,4 @@
-import { convoy, type Encounter } from "./encounters";
+import { plans, terrain, type Encounter } from "./encounters";
 import {
   TICKS_PER_SECOND as Hz,
   COMBAT_PACE,
@@ -12,18 +12,28 @@ import {
   covers,
   cooldown,
   starts,
-  schedule as quick,
+  fordSpeed,
+  hasTactics,
+  hillPower,
+  moveDelay,
+  upgrade as growth,
+  upgradeCost,
 } from "./config";
 import { freshUnit, type Difficulty, type Unit, type Battle } from "./types";
 export function battle(
   level: Difficulty = "Normal",
   mode: Encounter = "quick",
+  rules = RULES,
 ) {
-  const schedule = mode === "quick" ? quick : convoy;
+  const schedule = plans[mode],
+    { water, hills } = terrain[mode];
   const mult = { Easy: 0.8, Normal: 1, Hard: 1.2 }[level],
     sold = Array.from({ length: 8 }, (): number[] => []);
   const g: Battle = {
-    rules: RULES,
+    rules,
+    tactics: hasTactics(rules),
+    upgrade,
+    move,
     step: 0,
     log: [],
     hero: { move: 0, respawn: 0, charge: 300 },
@@ -81,6 +91,7 @@ export function battle(
     return true;
   }
   function free(x: number, lane: number) {
+    if (water.includes(lane * 10 + x + 4.5)) return false;
     return !g.units.some(
       (u) => u.hp > 0 && u.lane === lane && Math.abs(u.x - x) < 0.59,
     );
@@ -101,21 +112,64 @@ export function battle(
     } else {
       const u = h.unit;
       if (!planning && g.time < h.move) return false;
-      if (!planning)
-        u.travel =
-          g.time +
-          Math.ceil(
-            Math.sqrt((x - u.x) ** 2 + (lane - u.lane) ** 2) / hero.run,
-          );
-      u.x = x;
-      u.lane = lane;
-      u.k = k;
-      u.attack = -100;
-      u.ready = 0;
+      travel(u, x, lane, k, planning);
     }
     if (!planning) h.move = g.time + hero.move;
     g.log.push([g.step, "lead", k]);
     return true;
+  }
+  const idle = (u?: Unit): u is Unit =>
+    !!u &&
+    g.tactics &&
+    !g.paused &&
+    !g.end &&
+    u.id < 8 &&
+    u.hp > 0 &&
+    g.units.includes(u) &&
+    (u.travel ?? 0) <= g.time;
+  function upgrade(u?: Unit) {
+    if (!idle(u) || (u.rank ?? 0) >= growth.ranks) return false;
+    const cost = upgradeCost(u.id);
+    if (g.gold < cost) return false;
+    g.gold -= cost;
+    u.rank = (u.rank ?? 0) + 1;
+    const extra = stats[u.id][0] * growth.power;
+    u.max += extra;
+    u.hp += extra;
+    if (g.placement?.unit === u) delete g.placement;
+    g.log.push([g.step, "upgrade", u.k]);
+    return true;
+  }
+  // Send a defender to another cell. He neither fights nor gets hit on the way.
+  function move(u: Unit | undefined, k: number) {
+    const planning = g.prep > 0 || g.bossBreak > 0;
+    if (!idle(u) || !Number.isInteger(k) || k < 0 || k >= 60) return false;
+    if (!planning && g.time < (u.moved ?? 0)) return false;
+    const x = (k % 10) - 4.5,
+      lane = Math.floor(k / 10);
+    if (!free(x, lane)) return false;
+    g.log.push([g.step, "move", u.k, k]);
+    if (g.placement?.unit === u) delete g.placement;
+    travel(u, x, lane, k, planning);
+    if (!planning) u.moved = g.time + moveDelay;
+    return true;
+  }
+  function travel(
+    u: Unit,
+    x: number,
+    lane: number,
+    k: number,
+    planning: boolean,
+  ) {
+    if (!planning)
+      u.travel =
+        g.time +
+        Math.ceil(Math.sqrt((x - u.x) ** 2 + (lane - u.lane) ** 2) / hero.run);
+    u.x = x;
+    u.lane = lane;
+    u.k = k;
+    u.attack = -100;
+    u.ready = 0;
   }
   function deploy(id: number, k: number) {
     if (
@@ -159,7 +213,7 @@ export function battle(
       sold[u.id].push(u.cd);
       sold[u.id].sort((a, b) => b - a);
     }
-    g.gold += stats[u.id][1] / 2;
+    g.gold += (stats[u.id][1] + (u.rank ?? 0) * upgradeCost(u.id)) / 2;
     g.units.splice(g.units.indexOf(u), 1);
     return true;
   }
@@ -222,10 +276,13 @@ export function battle(
     a.hp = Math.min(a.max, a.hp + n);
     a.healed = g.time;
   }
+  const strength = (d: Unit) =>
+    (1 + (d.rank ?? 0) * growth.power) * (hills.includes(d.k) ? hillPower : 1);
   function strike(d: Unit, e: Unit, n: number, skill = false) {
     hit(
       e,
       n *
+        strength(d) *
         (d.lane !== e.lane ? 0.75 : 1) *
         (g.time < (e.broke ?? -Infinity) + slam.stagger ? slam.exposed : 1) *
         (e.id === 14 && d.id === 3
@@ -300,7 +357,7 @@ export function battle(
         e.walk = false;
       }
     if (id === 3) d.volley = might.volley;
-    if (id === 7) for (let a of list) heal(a, might.restore);
+    if (id === 7) for (let a of list) heal(a, might.restore * strength(d));
     if (id === 15)
       for (const e of list) {
         strike(d, e, hero.chargeDamage, true);
@@ -356,10 +413,12 @@ export function battle(
         : g.speed;
     for (let d of allies) {
       if (d.volley && t % 4 === 0) {
-        let e = targets(d)[0];
-        if (e) {
-          strike(d, e, 15, true);
-          d.target = e.x;
+        // Since 1.6.0 the arrows fly through everyone in the lane.
+        const list = targets(d);
+        if (list.length) {
+          for (const e of g.tactics ? list : list.slice(0, 1))
+            strike(d, e, 15, true);
+          d.target = list[0].x;
           d.burst = g.time;
         }
         d.volley--;
@@ -377,7 +436,7 @@ export function battle(
       if (g.time - d.attack !== 8) continue;
       if (d.id === 7) {
         let a = wounded(d)[0];
-        if (a) heal(a, 20);
+        if (a) heal(a, 20 * strength(d));
         continue;
       }
       let valid = targets(d),
@@ -443,7 +502,13 @@ export function battle(
             spec[2] * mult * (e.id === 14 && e.hp < e.max / 2 ? 1.25 : 1);
           wound(target, incoming);
         }
-      } else e.x -= (spec[5]! * g.speed * (e.slow > t ? 0.7 : 1)) / 30;
+      } else
+        e.x -=
+          (spec[5]! *
+            g.speed *
+            (e.slow > t ? 0.7 : 1) *
+            (water.length && e.x > 1 && e.x < 2 ? fordSpeed : 1)) /
+          30;
       if (e.x <= -5) {
         const event = { lane: e.lane, enemy: e.id, tick: g.time };
         if (g.spent.has(e.lane)) {

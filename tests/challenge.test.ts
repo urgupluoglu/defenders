@@ -4,7 +4,7 @@ import { beats, decode, encode, openChallenge } from "../src/challenge";
 import { recordingOf } from "../src/replay";
 import release from "./release.json";
 
-function fought(mode: "quick" | "convoy" = "quick", level = "Normal") {
+function fought(mode: "quick" | "convoy" | "ford" = "quick", level = "Normal") {
   const g = battle(level as "Normal", mode);
   const { inputs } = release.find((r) => r.level === "Normal" && r.skills)!;
   g.lead(33);
@@ -13,6 +13,12 @@ function fought(mode: "quick" | "convoy" = "quick", level = "Normal") {
   for (let i = 0; i < 14000 && !g.end; i++) {
     for (const [tick, id, k] of inputs) if (tick === i) g.deploy(id, k);
     if (i === 60) g.undo();
+    if (i % 700 === 350) g.upgrade(g.units.find((u) => u.id < 8));
+    if (i % 800 === 400)
+      g.move(
+        g.units.find((u) => u.id < 8 && u.hp > 0),
+        (i / 100) % 60,
+      );
     if (i === 900) g.sell(g.units.find((u) => u.id < 8)!);
     if (i % 1200 === 0) g.lead(23 + ((i / 1200) % 4));
     for (const u of [...g.units]) g.activate(u);
@@ -21,7 +27,7 @@ function fought(mode: "quick" | "convoy" = "quick", level = "Normal") {
   expect(g.end).not.toBe("");
   return g;
 }
-for (const mode of ["quick", "convoy"] as const)
+for (const mode of ["quick", "convoy", "ford"] as const)
   for (const level of ["Easy", "Normal", "Hard"])
     test(`${mode} ${level} survives the link exactly`, () => {
       const g = fought(mode, level),
@@ -108,4 +114,18 @@ test("a full victory fits into a short link", () => {
   console.log("victory link", text.length, "chars,", g.log.length, "moves");
   expect(text.length).toBeLessThan(1800);
   expect(openChallenge("#battle=" + text).battle?.score).toBe(g.score);
+});
+
+// A real battle shared from the live v1.5 game. It must keep its score forever.
+test("challenges shared before upgrades still play out exactly", () => {
+  const { battle: g } = openChallenge(
+    "#battle=AQEEAAHvUrEBASCiAhgKThgyiwIYAL0HASGyAhgUkwIYKOYFGB71BzgW0AMQIvYHGCCGASgf_AMYKccDMCP-BjAkeTAlyQIwJtUFIC_FAwMvkwIgLA",
+  );
+  expect(g).toMatchObject({
+    end: "Village defended",
+    score: 2320,
+    kills: 72,
+    rules: "1.4.0",
+    tactics: false,
+  });
 });

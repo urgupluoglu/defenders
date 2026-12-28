@@ -1,5 +1,5 @@
 import { battle } from "./battle";
-import { RULES } from "./config";
+import { PLAYABLE, RULES } from "./config";
 import type { Encounter } from "./encounters";
 import type { Action, Battle, Difficulty } from "./types";
 
@@ -36,6 +36,10 @@ function apply(g: Battle, [, name, a, b]: Action) {
       return g.sell(unit());
     case "activate":
       return g.activate(unit());
+    case "upgrade":
+      return g.upgrade(unit());
+    case "move":
+      return g.move(unit(), b!);
     case "undo":
       return g.undo();
     case "call":
@@ -44,8 +48,8 @@ function apply(g: Battle, [, name, a, b]: Action) {
   throw Error("Unknown action " + name);
 }
 export function replay(r: Recording) {
-  if (r.rules !== RULES) throw new RulesMismatch(r.rules);
-  const g = battle(r.level, r.mode);
+  if (!PLAYABLE.includes(r.rules)) throw new RulesMismatch(r.rules);
+  const g = battle(r.level, r.mode, r.rules);
   let next = 0;
   for (;;) {
     for (; next < r.actions.length && r.actions[next][0] === g.step; next++)
